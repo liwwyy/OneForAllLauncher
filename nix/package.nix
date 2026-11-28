@@ -7,11 +7,11 @@
 
 let
   pname = "oneforall-launcher";
-  version = "2.13.0";
+  version = "2.13.1";
 
   src = fetchurl {
     url = "https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-${version}/OneForAllLauncher_${version}_linux_x86_64.AppImage";
-    hash = "sha256-gHr+XRomWOrNmnMHSMj4+7/IU8C7yWk6pxlckweE9Z4=";
+    hash = "sha256-Xeq87C4Cr2VxHDUDCZRh+8JQkqpuzIkOEuW+dT4n1tg=";
   };
 
   extracted = appimageTools.extract { inherit pname version src; };
