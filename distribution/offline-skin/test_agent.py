@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 import agent_build as builder
+from build import BRIDGE
 
 ROOT = Path(__file__).resolve().parent
 
@@ -18,15 +19,23 @@ class OfflineSkinAgentTest(unittest.TestCase):
             subprocess.run([sys.executable, str(ROOT / "build.py"), "--output", str(agent)], check=True, capture_output=True)
             sources = {
                 'net/minecraft/unmapped/C_22168528.java': '''package net.minecraft.unmapped;
-public class C_22168528 { public final String value; public C_22168528(String value) { this.value = value; } }''',
+public class C_22168528 {
+  public final String value;
+  public C_22168528(String value) { this.value = value; }
+  public String toString() { return value; }
+}''',
                 'net/minecraft/unmapped/C_66554568.java': '''package net.minecraft.unmapped;
 public class C_66554568 { public C_66554568(java.awt.image.BufferedImage image) {} }''',
                 'net/minecraft/unmapped/C_82920792.java': '''package net.minecraft.unmapped;
 public class C_82920792 { public C_22168528 m_87114534(String name, C_66554568 image) { return new C_22168528(name); } }''',
                 'net/minecraft/unmapped/C_23527099.java': '''package net.minecraft.unmapped;
 public class C_23527099 {
-public C_22168528 m_68930603() { if (System.nanoTime() == 0) return null; return new C_22168528("default"); }
-public String m_63406370() { return "default"; }
+public boolean serverSkin;
+public C_22168528 m_68930603() {
+    if (serverSkin) return new C_22168528("minecraft:skins/server");
+    return new C_22168528("minecraft:textures/entity/steve.png");
+}
+public String m_63406370() { return serverSkin ? "server-model" : "default"; }
 }''',
                 'net/minecraft/unmapped/C_57778754.java': '''package net.minecraft.unmapped;
 public class C_57778754 extends C_23527099 {}''',
@@ -41,11 +50,16 @@ public static void main(String[] args) throws Exception {
 boolean expected = Boolean.parseBoolean(args[0]);
 if (!args[1].equals("missing")) javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(64,64,2), "png", new java.io.File(args[1]));
 C_23527099 remote = new C_23527099();
-if (!remote.m_68930603().value.equals("default") || !remote.m_63406370().equals("default")) throw new AssertionError("Changed another player's skin");
+String defaultSkin = "minecraft:textures/entity/steve.png";
+if (!remote.m_68930603().value.equals(defaultSkin) || !remote.m_63406370().equals("default")) throw new AssertionError("Changed another player's skin");
 C_57778754 local = new C_57778754();
 String skin = local.m_68930603().value;
-if (!skin.equals(expected ? "oneforall-local-skin" : "default")) throw new AssertionError("Local skin: " + skin);
+if (!skin.equals(expected ? "oneforall-local-skin" : defaultSkin)) throw new AssertionError("Local skin: " + skin);
 if (!local.m_63406370().equals(expected ? "slim" : "default")) throw new AssertionError("Local model");
+local.serverSkin = true;
+if (!local.m_68930603().value.equals("minecraft:skins/server") || !local.m_63406370().equals("server-model")) throw new AssertionError("Changed server skin");
+local.serverSkin = false;
+if (!local.m_68930603().value.equals(skin)) throw new AssertionError("Lost the local fallback");
 }
 }''',
             }
@@ -67,7 +81,7 @@ if (!local.m_63406370().equals(expected ? "slim" : "default")) throw new Asserti
                                 '-cp', os.pathsep.join([str(work), str(agent)]), 'TestSkin', str(enabled and exists).lower(), path], check=True)
 
             # A damaged/missing optional bridge must fall back instead of aborting the JVM.
-            agent.with_name('offline-skin-bridge-6.jar').unlink()
+            agent.with_name(BRIDGE).unlink()
             subprocess.run([java, '-Xverify:all', '-Djava.awt.headless=true', f'-javaagent:{agent}',
                             '-Doneforall.localSkin.offlineAccount=true',
                             f'-Doneforall.localSkin.path={work / "skin.png"}',

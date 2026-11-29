@@ -62,6 +62,11 @@ public final class LocalTextures {
                 return provided(textures(loader));
             }
             if (!own(subject)) return null;
+            if (!(subject instanceof UUID) && hasExternalTextures(subject)) {
+                // A populated player profile belongs to the game's normal texture path.
+                // Keep its property and its original signature checks.
+                return operation.equals("fillProfileProperties") ? subject : null;
+            }
             if (operation.equals("getTextures")) return provided(resultType.equals("java.util.Map") ? textureMap(loader) : textures(loader));
             if (operation.equals("getPackedTextures")) return provided(property(loader));
             Object profile = profile(loader);
@@ -77,6 +82,16 @@ public final class LocalTextures {
     private static boolean own(Object subject) throws ReflectiveOperationException {
         if (subject instanceof UUID) return id.equals(subject);
         return subject != null && id.equals(access(subject, "getId", "id"));
+    }
+
+    private static boolean hasExternalTextures(Object profile) throws ReflectiveOperationException {
+        Object properties = access(profile, "getProperties", "properties");
+        Collection<?> textures = (Collection<?>) properties.getClass().getMethod("get", Object.class)
+                .invoke(properties, "textures");
+        for (Object texture : textures) {
+            if (!packed.equals(access(texture, "getValue", "value"))) return true;
+        }
+        return false;
     }
 
     private static Object access(Object value, String oldName, String recordName) throws ReflectiveOperationException {

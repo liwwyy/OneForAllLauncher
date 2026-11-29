@@ -10,7 +10,7 @@ import zipfile
 
 from agent_build import DEFAULT_CACHE, build as compile_agent
 
-BRIDGE = "offline-skin-bridge-6.jar"
+BRIDGE = "offline-skin-bridge-7.jar"
 
 
 def archive(entries):

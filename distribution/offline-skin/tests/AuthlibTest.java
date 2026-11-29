@@ -148,7 +148,12 @@ public final class AuthlibTest {
             if (!enabled) { require(own.isEmpty(), "Agent was enabled without opt-in"); return null; }
             texture = own.values().iterator().next();
             Object filled;
-            try { filled = service.getMethod("fillProfileProperties", profileType, boolean.class).invoke(target, local, true); }
+            try {
+                Method fill = service.getMethod("fillProfileProperties", profileType, boolean.class);
+                filled = fill.invoke(target, local, true);
+                Object server = serverProfile(loader, profileType);
+                require(fill.invoke(target, server, true) == server, "Replaced server profile");
+            }
             catch (NoSuchMethodException authlib5) {
                 Object fetched = service.getMethod("fetchProfile", UUID.class, boolean.class).invoke(target, ID, true);
                 filled = fetched.getClass().getMethod("profile").invoke(fetched);
@@ -159,6 +164,10 @@ public final class AuthlibTest {
             Object own = packed.invoke(target, local);
             require(packed.invoke(target, remote) == null, "Changed another profile's packed textures");
             if (!enabled) { require(own == null, "Agent was enabled without opt-in"); return null; }
+            Object server = serverProfile(loader, profileType);
+            Object serverTexture = packed.invoke(target, server);
+            require(access(serverTexture, "getValue", "value").equals("server-textures"), "Replaced server texture");
+            require(packed.invoke(target, local).equals(own), "Lost the local fallback");
             Object value = access(own, "getValue", "value");
             String json = new String(Base64.getDecoder().decode((String) value), "UTF-8");
             require(json.contains(ID.toString().replace("-", "")), "Wrong UUID in the texture property");
@@ -189,6 +198,24 @@ public final class AuthlibTest {
     private static Object access(Object value, String oldName, String recordName) throws Exception {
         try { return value.getClass().getMethod(oldName).invoke(value); }
         catch (NoSuchMethodException ignored) { return value.getClass().getMethod(recordName).invoke(value); }
+    }
+
+    private static Object serverProfile(ClassLoader loader, Class<?> profileType) throws Exception {
+        Class<?> property = Class.forName("com.mojang.authlib.properties.Property", true, loader);
+        Object texture = property.getConstructor(String.class, String.class).newInstance("textures", "server-textures");
+        Class<?> map = Class.forName("com.mojang.authlib.properties.PropertyMap", true, loader);
+        try {
+            Constructor<?> constructor = profileType.getConstructor(UUID.class, String.class, map);
+            Class<?> multimap = Class.forName("com.google.common.collect.Multimap", true, loader);
+            Object properties = Class.forName("com.google.common.collect.ImmutableMultimap", true, loader)
+                    .getMethod("of", Object.class, Object.class).invoke(null, "textures", texture);
+            return constructor.newInstance(ID, "Player", map.getConstructor(multimap).newInstance(properties));
+        } catch (NoSuchMethodException legacy) {
+            Object profile = profileType.getConstructor(UUID.class, String.class).newInstance(ID, "Player");
+            Object properties = access(profile, "getProperties", "properties");
+            map.getMethod("put", Object.class, Object.class).invoke(properties, "textures", texture);
+            return profile;
+        }
     }
     private static void checkImage(URL url, String png) throws Exception {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

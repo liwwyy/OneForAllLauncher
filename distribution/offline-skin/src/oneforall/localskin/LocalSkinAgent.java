@@ -50,19 +50,14 @@ public final class LocalSkinAgent implements ClassFileTransformer {
                     if (!skin && !model) return original;
                     return new MethodVisitor(Opcodes.ASM9, original) {
                         @Override
-                        public void visitCode() {
-                            super.visitCode();
-                            visitVarInsn(Opcodes.ALOAD, 0);
-                            visitMethodInsn(Opcodes.INVOKESTATIC, "oneforall/localskin/LocalSkin",
-                                    skin ? "skin" : "model", "(Ljava/lang/Object;)Ljava/lang/Object;", false);
-                            visitInsn(Opcodes.DUP);
-                            Label fallback = new Label();
-                            visitJumpInsn(Opcodes.IFNULL, fallback);
-                            visitTypeInsn(Opcodes.CHECKCAST, skin ? IDENTIFIER : "java/lang/String");
-                            visitInsn(Opcodes.ARETURN);
-                            visitLabel(fallback);
-                            visitFrame(Opcodes.F_SAME1, 0, null, 1, new Object[]{"java/lang/Object"});
-                            visitInsn(Opcodes.POP);
+                        public void visitInsn(int opcode) {
+                            if (opcode == Opcodes.ARETURN) {
+                                visitVarInsn(Opcodes.ALOAD, 0);
+                                visitMethodInsn(Opcodes.INVOKESTATIC, "oneforall/localskin/LocalSkin",
+                                        skin ? "skin" : "model", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", false);
+                                visitTypeInsn(Opcodes.CHECKCAST, skin ? IDENTIFIER : "java/lang/String");
+                            }
+                            super.visitInsn(opcode);
                         }
                     };
                 }

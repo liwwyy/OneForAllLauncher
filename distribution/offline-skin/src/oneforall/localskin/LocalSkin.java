@@ -9,13 +9,16 @@ public final class LocalSkin {
     private static Object texture;
     private static boolean attempted;
 
-    public static synchronized Object skin(Object player) {
+    public static synchronized Object skin(Object original, Object player) {
         try {
-            if (System.getProperty("oneforall.localSkin.path") == null) return null;
+            if (System.getProperty("oneforall.localSkin.path") == null) return original;
+            String path = original == null ? "" : original.toString();
+            if (original != null && !path.equals("minecraft:textures/entity/steve.png")
+                    && !path.equals("minecraft:textures/entity/alex.png")) return original;
             ClassLoader loader = player.getClass().getClassLoader();
             Class<?> local = Class.forName("net.minecraft.unmapped.C_57778754", false, loader);
-            if (!local.isInstance(player)) return null;
-            if (attempted) return texture;
+            if (!local.isInstance(player)) return original;
+            if (attempted) return texture == null ? original : texture;
             attempted = true;
             BufferedImage image = ImageIO.read(new File(System.getProperty("oneforall.localSkin.path")));
             if (image == null || image.getWidth() != 64 || image.getHeight() != 64) {
@@ -32,12 +35,21 @@ public final class LocalSkin {
         } catch (Throwable error) {
             if (!attempted) attempted = true;
             System.err.println("[OneForAll local skin] Could not load the local PNG; keeping the default skin.");
-            return null;
+            return original;
         }
     }
 
-    public static Object model(Object player) {
-        if (skin(player) == null) return null;
-        return Boolean.getBoolean("oneforall.localSkin.slim") ? "slim" : "default";
+    public static Object model(Object original, Object player) {
+        try {
+            Class<?> local = Class.forName("net.minecraft.unmapped.C_57778754", false, player.getClass().getClassLoader());
+            if (!local.isInstance(player)) return original;
+            Object selected = player.getClass().getMethod("m_68930603").invoke(player);
+            if (selected != null && selected == texture) {
+                return Boolean.getBoolean("oneforall.localSkin.slim") ? "slim" : "default";
+            }
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            return original;
+        }
+        return original;
     }
 }
