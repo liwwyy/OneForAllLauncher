@@ -181,3 +181,26 @@ runs the actual Secure Skins rewrite for a cape-only PNG and the shipped
 OneConfig head reader with a skin+cape profile. These checks establish transport
 and API behavior, not in-game cape rendering. Test the actual game/mod combination
 with normal cape visibility enabled; see docs/validation.md for the current run.
+
+## Server-supplied skins
+
+Version 7 treats a populated server texture property as the authoritative
+appearance and leaves signature checks and decoding to Authlib. Local skins
+and capes remain the fallback when the profile has no server textures.
+The 1.8.9 Ornithe renderer only substitutes its PNG for Minecraft's default
+skin, so an already resolved server skin and model remain in use.
+Version 7 JARs install alongside older versions for games already running.
+
+## Ely.by multiplayer fallback
+
+Cargo also builds a separate agent from `elyby-src/`. It only loads for Ely.by
+launches, after authlib-injector. On Authlib versions with the packed-texture API,
+it lets Minecraft's skin lookup request the selected account's signed Ely.by
+texture when its exact offline UUID and username match and the server sent no
+texture. Authlib still checks the signature and decodes the texture. The
+fallback changes local rendering and keeps the server-assigned UUID.
+
+Run `python3 -B distribution/offline-skin/test_elyby.py` with JDK 25+ to check the
+agent against the official Minecraft 26.3 Authlib and a restricted classloader.
+It uses synthetic profiles and a test signing key. Minecraft and live accounts
+are not involved in this test.

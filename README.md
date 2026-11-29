@@ -26,23 +26,23 @@ This fork is **not** endorsed by Polyfrost/OneLauncher
 
 ## Stable Releases
 
-Download **OneForAllLauncher 2.13.1** from the direct links below. Choose the package matching your operating system and processor. See [GitHub Releases](https://github.com/liwwyy/OneForAllLauncher/releases/latest) for the latest published version.
+Download **OneForAllLauncher 2.13.2** from the direct links below. Choose the package matching your operating system and processor. See [GitHub Releases](https://github.com/liwwyy/OneForAllLauncher/releases/latest) for the latest published version.
 
 | Operating system | Architecture | Direct download | Installation |
 | --- | --- | --- | --- |
-| Windows | x64 (Intel / AMD) | 🔄 [`.exe`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.13.1/OneForAllLauncher_2.13.1_windows_x86_64.exe) | Run the installer. |
-| Linux — CachyOS, Arch and other distributions | x64 (Intel / AMD) | 🔄 [`.AppImage`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.13.1/OneForAllLauncher_2.13.1_linux_x86_64.AppImage) | Mark executable, then run. |
-| Linux — Debian, Ubuntu, Linux Mint | x64 (Intel / AMD) | [`.deb`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.13.1/OneForAllLauncher_2.13.1_linux_x86_64.deb) | Install with your package manager. |
-| Linux — Fedora, openSUSE and other RPM distributions | x64 (Intel / AMD) | [`.rpm`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.13.1/OneForAllLauncher_2.13.1_linux_x86_64.rpm) | Install with your package manager. |
-| Linux — Flatpak | x64 (Intel / AMD) | [`.flatpak`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.13.1/OneForAllLauncher_2.13.1_linux_x86_64.flatpak) | Run `flatpak install ./OneForAllLauncher_2.13.1_linux_x86_64.flatpak`. |
-| macOS — Apple Silicon (M-series) | ARM64 | 🔄 [`.dmg`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.13.1/OneForAllLauncher_2.13.1_darwin_aarch64.dmg) | Open the DMG and copy the app to Applications. |
-| macOS — Intel | x64 | 🔄 [`.dmg`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.13.1/OneForAllLauncher_2.13.1_darwin_x86_64.dmg) | Open the DMG and copy the app to Applications. |
-| macOS — Apple Silicon (M-series) | ARM64 | 🔄 [`.app.tar.gz`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.13.1/OneForAllLauncher_2.13.1_darwin_aarch64.app.tar.gz) | Extract and move the app to Applications. |
-| macOS — Intel | x64 | 🔄 [`.app.tar.gz`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.13.1/OneForAllLauncher_2.13.1_darwin_x86_64.app.tar.gz) | Extract and move the app to Applications. |
+| Windows | x64 (Intel / AMD) | 🔄 [`.exe`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.13.2/OneForAllLauncher_2.13.2_windows_x86_64.exe) | Run the installer. |
+| Linux — CachyOS, Arch and other distributions | x64 (Intel / AMD) | 🔄 [`.AppImage`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.13.2/OneForAllLauncher_2.13.2_linux_x86_64.AppImage) | Mark executable, then run. |
+| Linux — Debian, Ubuntu, Linux Mint | x64 (Intel / AMD) | [`.deb`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.13.2/OneForAllLauncher_2.13.2_linux_x86_64.deb) | Install with your package manager. |
+| Linux — Fedora, openSUSE and other RPM distributions | x64 (Intel / AMD) | [`.rpm`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.13.2/OneForAllLauncher_2.13.2_linux_x86_64.rpm) | Install with your package manager. |
+| Linux — Flatpak | x64 (Intel / AMD) | [`.flatpak`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.13.2/OneForAllLauncher_2.13.2_linux_x86_64.flatpak) | Run `flatpak install ./OneForAllLauncher_2.13.2_linux_x86_64.flatpak`. |
+| macOS — Apple Silicon (M-series) | ARM64 | 🔄 [`.dmg`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.13.2/OneForAllLauncher_2.13.2_darwin_aarch64.dmg) | Open the DMG and copy the app to Applications. |
+| macOS — Intel | x64 | 🔄 [`.dmg`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.13.2/OneForAllLauncher_2.13.2_darwin_x86_64.dmg) | Open the DMG and copy the app to Applications. |
+| macOS — Apple Silicon (M-series) | ARM64 | 🔄 [`.app.tar.gz`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.13.2/OneForAllLauncher_2.13.2_darwin_aarch64.app.tar.gz) | Extract and move the app to Applications. |
+| macOS — Intel | x64 | 🔄 [`.app.tar.gz`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.13.2/OneForAllLauncher_2.13.2_darwin_x86_64.app.tar.gz) | Extract and move the app to Applications. |
 
 🔄 Supports in-launcher automatic updates when enabled. For DEB, RPM and Flatpak installations, download and install newer packages manually.
 
-Verify downloads with [SHA256SUMS.txt](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.13.1/SHA256SUMS.txt). If Windows SmartScreen or macOS Gatekeeper blocks the launcher, see [installation warnings and troubleshooting](docs/installation-troubleshooting.md).
+Verify downloads with [SHA256SUMS.txt](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.13.2/SHA256SUMS.txt). If Windows SmartScreen or macOS Gatekeeper blocks the launcher, see [installation warnings and troubleshooting](docs/installation-troubleshooting.md).
 
 ## Fork Sync Notice
 
@@ -119,7 +119,7 @@ recommended free checks, what they establish, and their current status.
 - Keep the same username on different account types without changing Minecraft profile UUIDs.
 - Open **Wardrobe** with a standalone offline account to import PNG skins from a file, URL or Minecraft username, choose classic or slim arms, and save outfits. The Wardrobe shows a muted **Local** label. Your selected offline account skin and cape only appear for you, even in multiplayer. [Offline Wardrobe guide](docs/offline-wardrobe.md)
 - Choose from 50 Minecraft capes or import a custom 64 × 32 PNG from a file or URL. Saved capes can be equipped offline, including with the default skin.
-- See local offline skins and Ely.by skins in game, including the PolyPlus head preview. Manage Ely.by skins through Ely.by. Local skins use classic arms in Minecraft versions before 1.8.
+- See local offline skins and Ely.by skins in game, including the PolyPlus head preview. Manage Ely.by skins from the Wardrobe link. On supported versions, the Ely.by fallback displays your own skin when a server assigns your offline UUID and provides no texture. Local skins use classic arms in Minecraft versions before 1.8.
 - Choose automatic, signature-verified updates from this fork’s GitHub releases, or check for updates manually in Launcher settings.
 - Install alongside upstream OneClient using separate accounts, settings and game data.
 - Based on upstream OneLauncher, with the fork-specific changes described here.
@@ -169,8 +169,8 @@ preserved and are never offered as disposable move leftovers.
 
 Sharing reuses instances, Minecraft, assets, libraries, caches, managed Java and
 the catalog database. Managed Java lives in `<game folder>/metadata/java`;
-explicitly selected external Java paths remain unchanged. Use matching
-stable launcher versions and **one launcher at a time** with a shared library;
+explicitly selected external Java paths remain unchanged. Use launchers based on
+the same stable OneClient release and **one launcher at a time** with a shared library;
 changes to instances and game files affect both. Nothing automatically switches
 existing fork installations to upstream data. If a previous development build
 selected the upstream configuration folder instead of its custom game folder,
@@ -178,7 +178,7 @@ select **OneClient folder** again in Settings to use its actual library.
 
 ### Launcher updates
 
-Version **2.13.1** is a fork-only patch based on OneLauncher 2.13.0. GitHub release tags retain the `oneforall-` prefix.
+Version **2.13.2** is based on OneLauncher 2.13.1. GitHub release tags retain the `oneforall-` prefix.
 
 Pushes to `main` automatically build and publish the workspace version when its release/tag does not already exist. Existing versions are skipped; the release workflow can also be started manually. Check [release build results](https://github.com/liwwyy/OneForAllLauncher/actions/workflows/oneclient_release.yml) for package availability and failures.
 

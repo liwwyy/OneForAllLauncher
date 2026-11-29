@@ -1,3 +1,46 @@
+# Local OneForAllLauncher 2.13.2 checks
+
+The source includes stable OneClient 2.13.1 at
+`786167b195946a2f753e097432770880c1dac9db`.
+
+- The locked Linux debug build passed with Rust 1.98.0 and produced
+  `target/debug/oneforall_app`.
+- All 141 Rust tests passed across `oneclient_auth`, `oneclient_java` and
+  `oneclient_mc`, including provider identity, account refresh, and Java
+  selection and download behavior. All 10 distribution tests passed.
+- The separate Ely.by fallback passed against Minecraft 26.3 Authlib 10.0.77
+  with both the normal and a restricted classloader. The fixture verified that
+  the original server texture wins, only the selected offline profile matches,
+  the lookup asks for a signed profile, and a missing or invalid signature
+  falls back without changing the game profile.
+- The archive selected by upstream's Microsoft Java 21 Windows x64 URL
+  matched the published SHA-256 from its checksum URL, including the repackaged
+  `21.0.13.1` release.
+- A separate headless smoke test used the checksum-pinned authlib-injector
+  1.2.8 to resolve the reported offline UUID to a signed skin from the real
+  Ely.by service. It read public profile data and did not connect to a game
+  server or sign in.
+- The offline Wardrobe regression passed for Minecraft 1.8.9 and 26.3,
+  including the Fabric classloaders, Secure Skins, and the shipped OneConfig
+  PlayerHead reader. The 2.13.2 package URLs, translations and locked Linux
+  dependency resolution were checked.
+
+The owner will manually check multiplayer rendering and the Wardrobe link.
+
+### Server-supplied skin precedence
+
+After the version 7 change, the real Authlib matrix passed for 1.8.9, 1.20.1,
+1.21.11 and 26.3 with Fabric loader isolation. Populated profiles retained
+their original properties, and the offline skin still appeared for a profile
+without textures. The Ornithe renderer fixture retained the server skin and
+model, then restored the selected local skin when the override was removed.
+The Secure Skins rewrite, shipped OneConfig head reader, cape cases, and
+separate Ely.by headless fallback tests passed again. On 2026-11-29, the owner
+confirmed in game that the server-supplied skin takes precedence over the
+local Wardrobe selection.
+
+---
+
 # Local launch, Java and Flatpak checks (2026-11-28)
 
 Starting HEAD was `614aa8ac`, on OneForAllLauncher 2.13.0. All launch entry

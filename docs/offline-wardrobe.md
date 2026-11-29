@@ -5,6 +5,9 @@ beside the page title. The launcher uses the same cards, menus and 3D preview
 as OneLauncher. The **Cosmetics** tab is disabled
 for offline accounts. Local skins and capes are visible only in your game client,
 and selections take effect the next time you launch Minecraft.
+If a server supplies your character's appearance, Minecraft uses the server's
+textures. Your Wardrobe selection stays equipped for worlds without server
+textures.
 
 ## Skins
 

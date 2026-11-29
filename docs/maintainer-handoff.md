@@ -1,3 +1,29 @@
+# Local OneForAllLauncher 2.13.2
+
+The local integration uses upstream `oneclient-2.13.1` at
+`786167b195946a2f753e097432770880c1dac9db`. The fork uses version 2.13.2 so
+published fork 2.13.1 can install the update. Nix still points at the published
+fork 2.13.1 package. The upstream Microsoft Java fix replaces the fork's
+redirect implementation.
+
+The Ely.by agent asks Authlib for the selected account's signed skin in its
+normal texture lookup. It acts only when a profile with that player's exact
+offline UUID and username lacks a server-supplied texture. The Wardrobe links
+to the Ely.by skins page. The standard authenticated launch argument is used
+for Ely.by and custom accounts where the Minecraft version requests it.
+
+The offline Wardrobe uses the server-supplied texture property when present.
+The owner confirmed this behavior in game on 2026-11-29. The v7 agent and
+bridge keep older JARs in place.
+
+The owner should verify the skin in singleplayer, the lobby, and their Fabric
+26.3 server using the same Ely.by account. Check the Wardrobe button, one game
+version that uses `--userType`, and unchanged Microsoft, custom and offline
+account behavior. Use disposable instances for any new server fixtures.
+See [current verification](validation.md#local-oneforalllauncher-2132-checks).
+
+---
+
 # Local launch, Java and packaging follow-up — 2026-11-28
 
 All instances use the upstream launch flow. The fork-only launch menu, label,

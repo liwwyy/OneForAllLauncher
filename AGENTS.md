@@ -91,6 +91,12 @@ The VanillaHUD preview workaround was retired after verifying the fix in the
 stable 1.8.9 Ornithe bundle and confirming the Ely.by preview in game. Preserve
 authlib-injector for Ely.by and custom launches.
 
+The separate source-built Ely.by skin fallback uses the selected account's
+registered UUID for a signed texture lookup only when the game supplies that
+account's exact offline UUID and name without a texture. Keep multiplayer
+identity, existing server textures, signature validation and TLS intact.
+Do not load the fallback for other account types or change other players' skins.
+
 Use the upstream Launch flow for all account types. Preserve the applied
 `offline_launch_settings` migration for upgrades from older fork releases.
 
@@ -126,6 +132,10 @@ local-only notice below the Wardrobe title. Reuse the skin import panel for
 custom cape files and URLs. Maintain the Minecraft catalog as public Mojang CDN
 texture references with verified checksums.
 
+Use the local wardrobe hook as a fallback when Minecraft has no server-supplied
+texture property. Preserve the full server property and native validation. In
+the Ornithe renderer, defer to Minecraft's non-default resolved skin and model.
+
 The local wardrobe stores its versioned manifest and UUID-named PNGs in each
 account's existing private local-skins folder. Read legacy skin.json/skin.png
 without writing on view; retain those files when persisting the new library.
@@ -133,8 +143,8 @@ Keep skin and cape selections independent, including cape-only launches, and
 save arm models in outfits. Deleted textures must not leave dangling outfit
 references. Reject unsupported manifest versions without overwriting them.
 Never derive file paths from display names or imported URLs. Bound PNG file and
-network reads and verify dimensions before decoding. Version 6 agent/bridge
-assets must coexist with version 5 for running games. Preserve exact private
+network reads and verify dimensions before decoding. Version 7 agent/bridge
+assets must coexist with versions 5 and 6 for running games. Preserve exact private
 skin, cape and profile HTTP exceptions and the shipped OneConfig head regression.
 Keep work on the separate PolyPlus cosmetics agent deferred until after Wardrobe acceptance.
 

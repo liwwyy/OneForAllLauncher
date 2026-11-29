@@ -1,3 +1,10 @@
+## OneForAllLauncher 2.13.2 — upstream OneClient 2.13.1
+
+- Show your own Ely.by skin on supported Minecraft versions when a multiplayer server assigns your offline UUID and supplies no skin. Add a link to manage your Ely.by skin from the Wardrobe.
+- Show server-supplied skins when an offline account has a local Wardrobe skin equipped.
+- Use the authenticated account type argument for Ely.by and custom accounts on versions that request it.
+- Update to OneClient 2.13.1, including fixes for Java selection for bundled instances and Microsoft JDK downloads, and smoother G1 garbage collection.
+
 ## OneForAllLauncher 2.13.1 — upstream OneClient 2.13.0
 
 - Restore OneLauncher's standard **Launch** action for all accounts. Offline accounts retain their local skins and capes.
