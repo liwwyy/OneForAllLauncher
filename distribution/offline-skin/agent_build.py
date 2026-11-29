@@ -70,13 +70,13 @@ def relocate_class(data):
         index += 1
     output.extend(data[offset:])
     return bytes(output)
-def build(output, cache):
+def build(output, cache, source=ROOT / "src"):
     asm = verified_asm(cache)
     with tempfile.TemporaryDirectory() as directory:
         work = pathlib.Path(directory)
         classes = work / "classes"
         subprocess.run([javac(), "--release", "8", "-Xlint:-options", "-cp", str(asm), "-d", str(classes),
-                        *map(str, sorted((ROOT / "src").rglob("*.java")))], check=True)
+                        *map(str, sorted(source.rglob("*.java")))], check=True)
         entries = {p.relative_to(classes).as_posix(): relocate_class(p.read_bytes()) for p in classes.rglob("*.class")}
         with zipfile.ZipFile(asm) as source:
             for name in source.namelist():

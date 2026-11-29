@@ -26,6 +26,8 @@ fn main() {
         .env("PYTHONDONTWRITEBYTECODE", "1")
         .arg("--output")
         .arg(&output)
+        .arg("--elyby-output")
+        .arg(output.with_file_name("elyby-skin.jar"))
         .output()
         .expect("Could not run the offline appearance agent build script");
     if !result.status.success() {

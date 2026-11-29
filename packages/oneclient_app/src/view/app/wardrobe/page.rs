@@ -956,9 +956,24 @@ impl Component for Wardrobe {
                 offline: account.is_offline(),
             }
             .into_element(),
-            Some(account) if account.is_elyby() => {
-                centered_note(t("fork.wardrobe.elyby_unavailable"))
-            }
+            Some(account) if account.is_elyby() => rect()
+                .width(Size::fill())
+                .height(Size::px(240.))
+                .center()
+                .spacing(12.)
+                .child(
+                    label()
+                        .text(t("fork.wardrobe.elyby_unavailable"))
+                        .font_size(text_size(14.))
+                        .color(colors::fg_secondary()),
+                )
+                .child(
+                    Button::new()
+                        .secondary()
+                        .on_press(|_| crate::platform::open_url("https://ely.by/skins"))
+                        .text(t("fork.wardrobe.elyby_manage_skins")),
+                )
+                .into_element(),
             Some(_) => centered_note(t("oneclient.wardrobe.account.not_microsoft")),
             None if query_is_loading(&current) => {
                 centered_spinner(t("oneclient.wardrobe.account.loading"))

@@ -39,3 +39,39 @@ pub(super) async fn java_argument(state: &LauncherState, auth_url: &str) -> Laun
     }
     Ok(format!("-javaagent:{}={}", jar.display(), auth_url))
 }
+
+pub(super) async fn skin_argument(
+    account: &oneclient_auth::MinecraftAccount,
+) -> LauncherResult<Option<String>> {
+    if !account.is_elyby() {
+        return Ok(None);
+    }
+
+    let directory = paths::libraries_dir()?.join("oneforall/elyby");
+    let jar = directory.join("elyby-skin-1.jar");
+    let bridge = directory.join("elyby-skin-bridge-1.jar");
+    for (path, bytes) in [
+        (
+            &jar,
+            include_bytes!(concat!(env!("OUT_DIR"), "/elyby-skin.jar")).as_slice(),
+        ),
+        (
+            &bridge,
+            include_bytes!(concat!(env!("OUT_DIR"), "/elyby-skin-bridge-1.jar")).as_slice(),
+        ),
+    ] {
+        if !tokio::fs::read(path)
+            .await
+            .is_ok_and(|found| found == bytes)
+        {
+            polyio::write_atomic(path, bytes).await?;
+        }
+    }
+    Ok(Some(format!(
+        "-javaagent:{}={},{},{}",
+        jar.display(),
+        account.game_id(),
+        oneclient_auth::offline_uuid(&account.username),
+        account.username,
+    )))
+}
