@@ -14,8 +14,8 @@ mod service;
 mod store;
 
 pub use data::{
-    AccountKind, BrowserLogin, DeviceCodeLogin, ElybyLoginSession, MicrosoftLoginSession,
-    MinecraftAccount,
+    AccountKind, BrowserLogin, DeviceCodeLogin, ElybyLoginSession, LoginPageCopy,
+    MicrosoftLoginSession, MinecraftAccount,
 };
 pub use diagnostics::{AuthErrorGuidance, AuthErrorSample, diagnose_auth_error, preview_samples};
 pub use elyby::{DEFAULT_ELYBY_CLIENT_ID, ELYBY_AUTHLIB_URL, ElybyAuthError};

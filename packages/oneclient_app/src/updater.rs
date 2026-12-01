@@ -2,8 +2,9 @@ use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use cargo_packager_updater::{Config, Update, WindowsConfig};
+use cargo_packager_updater::{Config, Error, Update, UpdaterBuilder, WindowsConfig};
 use oneclient_events::{Choice, EventBus, Prompt};
+use oneclient_java::{HostArch, HostOs, HostTarget};
 use uuid::Uuid;
 
 use crate::constants::{RELEASES_URL, UPDATER_ENDPOINT, UPDATER_PUBKEY};
@@ -201,7 +202,7 @@ fn can_self_update() -> bool {
 }
 
 fn check_for_update() -> anyhow::Result<Option<Update>> {
-    let current = env!("CARGO_PKG_VERSION").parse()?;
+    let current: cargo_packager_updater::semver::Version = env!("CARGO_PKG_VERSION").parse()?;
     let config = Config {
         endpoints: vec![UPDATER_ENDPOINT.parse()?],
         pubkey: UPDATER_PUBKEY.trim().into(),
@@ -212,15 +213,36 @@ fn check_for_update() -> anyhow::Result<Option<Update>> {
             ..Default::default()
         }),
     };
-    let mut update = cargo_packager_updater::UpdaterBuilder::new(current, config)
-        .timeout(Duration::from_secs(30))
-        .build()?
-        .check()?;
+    let builder =
+        || UpdaterBuilder::new(current.clone(), config.clone()).timeout(Duration::from_secs(30));
+    let mut update = if let Some(target) =
+        native_update_target(HostTarget::CURRENT, HostTarget::native().arch)
+    {
+        match builder().target(target).build()?.check() {
+            Err(Error::TargetNotFound(_)) => {
+                tracing::info!(
+                    target,
+                    "release has no native build, keeping this architecture"
+                );
+                builder().build()?.check()?
+            }
+            result => result?,
+        }
+    } else {
+        builder().build()?.check()?
+    };
     if let Some(update) = &mut update {
         // Large packages need more time than the small metadata request.
         update.timeout = Some(Duration::from_secs(30 * 60));
     }
     Ok(update)
+}
+
+fn native_update_target(built_for: HostTarget, native: HostArch) -> Option<&'static str> {
+    match (built_for.os, built_for.arch, native) {
+        (HostOs::Windows, HostArch::X86_64, HostArch::Aarch64) => Some("windows-aarch64"),
+        _ => None,
+    }
 }
 
 async fn download_and_install(
@@ -304,6 +326,16 @@ mod tests {
         assert!(automatic_checks_enabled(&settings));
         settings.auto_update = false;
         assert!(!automatic_checks_enabled(&settings));
+    }
+
+    #[test]
+    fn only_an_emulated_windows_x64_build_moves_to_arm64() {
+        let target = |os, arch, native| native_update_target(HostTarget { arch, os }, native);
+        let (x64, arm64) = (HostArch::X86_64, HostArch::Aarch64);
+        assert_eq!(target(HostOs::Windows, x64, arm64), Some("windows-aarch64"));
+        assert_eq!(target(HostOs::Windows, x64, x64), None);
+        assert_eq!(target(HostOs::Windows, arm64, arm64), None);
+        assert_eq!(target(HostOs::MacOs, x64, arm64), None);
     }
 
     #[test]

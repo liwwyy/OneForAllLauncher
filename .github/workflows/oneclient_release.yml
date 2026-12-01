@@ -85,6 +85,11 @@ jobs:
             os_key: windows
             arch: x86_64
             formats: nsis
+          - platform: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            os_key: windows
+            arch: aarch64
+            formats: nsis
 
     runs-on: ${{ matrix.platform }}
     steps:
@@ -118,6 +123,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          # Temurin 17 has no native Windows ARM64 JDK. The build tool emits portable bytecode.
+          architecture: ${{ matrix.platform == 'windows-11-arm' && 'x64' || '' }}
 
       - name: Setup Python for the source-built Java agents
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -153,9 +160,26 @@ jobs:
           tool: cargo-packager
           version: 0.11.8
 
+      - name: (Windows ARM) Set up Skia build environment
+        if: matrix.platform == 'windows-11-arm'
+        shell: pwsh
+        run: |
+          git config --global core.longpaths true
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          if (-not $vs) { Write-Error 'no Visual Studio installation found'; exit 1 }
+          if (-not (Test-Path "$env:ProgramFiles\LLVM\bin\clang-cl.exe")) { Write-Error 'LLVM is not installed'; exit 1 }
+          New-Item -ItemType Junction -Force -Path "$env:ProgramFiles\Microsoft Visual Studio\2022\BuildTools" -Target $vs -ErrorAction Stop
+          "LLVM_HOME=$env:ProgramFiles\LLVM" >> $env:GITHUB_ENV
+          "$env:ProgramFiles\LLVM\bin" >> $env:GITHUB_PATH
+
       - name: Build release binary
         shell: bash
         run: |
+          set -euo pipefail
+          if [ "${{ matrix.platform }}" = windows-11-arm ]; then
+            subst T: "$(cygpath -w "$GITHUB_WORKSPACE")"
+            export CARGO_TARGET_DIR=T:/target
+          fi
           if [ -n "${{ matrix.target }}" ]; then
             cargo build --locked --release --bin oneforall_app --target ${{ matrix.target }}
           else
@@ -176,12 +200,12 @@ jobs:
           fi
 
       - name: (Windows) Stage app-local VC++ runtime
-        if: matrix.platform == 'windows-latest'
+        if: matrix.os_key == 'windows'
         shell: bash
-        run: python3 distribution/windows/bundle-crt.py
+        run: python distribution/windows/bundle-crt.py --arch ${{ matrix.arch == 'aarch64' && 'arm64' || 'x64' }}
 
       - name: (Windows) Verify staged runtime is Microsoft-signed
-        if: matrix.platform == 'windows-latest'
+        if: matrix.os_key == 'windows'
         shell: pwsh
         run: |
           $dlls = @(Get-ChildItem 'target/crt/*.dll')
@@ -240,8 +264,10 @@ jobs:
           cp target/generate-rpm/*.rpm "${{ steps.outdir.outputs.dir }}/"
 
       - name: (Windows) Smoke-test installer layout
-        if: matrix.platform == 'windows-latest'
+        if: matrix.os_key == 'windows'
         shell: pwsh
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
         run: |
           $ErrorActionPreference = 'Stop'
           $dest = 'C:\oneforall-smoke'
@@ -254,9 +280,21 @@ jobs:
           Write-Host '--- installed layout ---'
           Get-ChildItem -Recurse $dest | ForEach-Object { Write-Host $_.FullName }
 
-          if (-not (Test-Path "$dest\oneforall_app.exe")) {
+          $binary = Join-Path $dest 'oneforall_app.exe'
+          if (-not (Test-Path $binary)) {
             Write-Error "oneforall_app.exe is not at the root of $dest"
             exit 1
+          }
+          $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($binary))
+          try {
+            $reader.BaseStream.Position = 0x3c
+            $reader.BaseStream.Position = $reader.ReadUInt32()
+            if ($reader.ReadUInt32() -ne 0x4550) { throw 'Missing PE signature' }
+            $machine = $reader.ReadUInt16()
+            $expected = if ($env:TARGET_ARCH -eq 'aarch64') { 0xaa64 } else { 0x8664 }
+            if ($machine -ne $expected) { throw "Installed executable does not match $env:TARGET_ARCH" }
+          } finally {
+            $reader.Dispose()
           }
           foreach ($dll in @(Get-ChildItem 'target/crt/*.dll')) {
             if (-not (Test-Path (Join-Path $dest $dll.Name))) {
@@ -368,7 +406,7 @@ jobs:
           set -euo pipefail
           test -n "$CARGO_PACKAGER_SIGN_PRIVATE_KEY"
           test -n "$CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD"
-          for suffix in windows_x86_64.exe linux_x86_64.AppImage darwin_aarch64.app.tar.gz darwin_x86_64.app.tar.gz; do
+          for suffix in windows_x86_64.exe windows_aarch64.exe linux_x86_64.AppImage darwin_aarch64.app.tar.gz darwin_x86_64.app.tar.gz; do
             cargo packager signer sign "dist/OneForAllLauncher_${VERSION}_${suffix}"
           done
           python3 distribution/release_notes.py "$VERSION" > notes.md
@@ -381,7 +419,7 @@ jobs:
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
           set -euo pipefail
-          for suffix in windows_x86_64.exe linux_x86_64.deb linux_x86_64.rpm linux_x86_64.AppImage linux_x86_64.flatpak darwin_aarch64.dmg darwin_aarch64.app.tar.gz darwin_x86_64.dmg darwin_x86_64.app.tar.gz; do
+          for suffix in windows_x86_64.exe windows_aarch64.exe linux_x86_64.deb linux_x86_64.rpm linux_x86_64.AppImage linux_x86_64.flatpak darwin_aarch64.dmg darwin_aarch64.app.tar.gz darwin_x86_64.dmg darwin_x86_64.app.tar.gz; do
             test -s "dist/OneForAllLauncher_${VERSION}_${suffix}"
           done
           (cd dist && sha256sum * > SHA256SUMS.txt)

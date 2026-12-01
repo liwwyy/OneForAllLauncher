@@ -17,7 +17,7 @@ class UpdaterManifestTests(unittest.TestCase):
                 artifact.with_name(artifact.name + ".sig").write_text(signature)
             result = manifest(directory, "2.6.10", "liwwyy/OneForAllLauncher", "oneforall-2.6.10", "Current changes")
             self.assertEqual(result["version"], "2.6.10")
-            self.assertEqual(len(result["platforms"]), 6)
+            self.assertEqual(len(result["platforms"]), 7)
             for target, (_, package_format) in TARGETS.items():
                 entry = result["platforms"][target]
                 self.assertEqual(entry["format"], package_format)

@@ -192,6 +192,7 @@ impl CustomLogin {
             match result {
                 Ok(account) => {
                     crate::hooks::invalidate_auth_queries(Some(account.id)).await;
+                    crate::hooks::notify_account_added(&account).await;
                     handle.close();
                 }
                 Err(e) => {

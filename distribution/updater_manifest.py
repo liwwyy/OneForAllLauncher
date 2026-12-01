@@ -8,6 +8,7 @@ from pathlib import Path
 
 TARGETS = {
     "windows-x86_64": ("windows_x86_64.exe", "nsis"),
+    "windows-aarch64": ("windows_aarch64.exe", "nsis"),
     "linux-x86_64": ("linux_x86_64.AppImage", "appimage"),
     "darwin-aarch64": ("darwin_aarch64.app.tar.gz", "app"),
     "darwin-x86_64": ("darwin_x86_64.app.tar.gz", "app"),
