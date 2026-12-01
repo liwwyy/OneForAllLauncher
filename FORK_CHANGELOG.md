@@ -1,3 +1,9 @@
+## OneForAllLauncher 2.14.0 — upstream OneClient 2.14.0
+
+- Update to OneClient 2.14.0, including Wardrobe cosmetic previews for supported accounts, chat emoji search, Linux system-theme detection, and fixes for Java selection and instance settings.
+- Add a native Windows ARM64 installer and support for selecting it from an emulated x64 launcher on Windows on ARM.
+- Improve account-file permissions and keep access tokens and secret environment variables out of launch logs.
+
 ## OneForAllLauncher 2.13.2 — upstream OneClient 2.13.1
 
 - Show your own Ely.by skin on supported Minecraft versions when a multiplayer server assigns your offline UUID and supplies no skin. Add a link to manage your Ely.by skin from the Wardrobe.

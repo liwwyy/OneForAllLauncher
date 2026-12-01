@@ -1,3 +1,30 @@
+# Local OneForAllLauncher 2.14.0 checks
+
+The local checkout merges stable OneClient 2.14.0 at
+`cea024b201db2f9a16346173c3504cdbfc2692f2`.
+
+- The locked Linux build passed on Rust 1.98.0. The executable at
+  `target/debug/oneforall_app` contains the v7 offline Wardrobe and v1 Ely.by
+  agents and bridges. Its linked system libraries resolved.
+- The Auth, Cluster, Java and PolyIO suites passed, including loading older
+  account data, quoted-token censoring, owner-only file replacement, and Java
+  architecture selection. All 10 distribution tests passed.
+- The shared-library integration test passed in temporary directories. All
+  four updater tests passed, including the native ARM64 target choice, signed
+  payload verification, tamper rejection and update opt-in.
+- The Ely.by signed-skin tests and the Ornithe fixture passed. The offline
+  Wardrobe matrix passed against Authlib in Minecraft 1.8.9, 1.20.1, 1.21.11 and
+  26.3, including Fabric classloaders, Secure Skins, and the shipped OneConfig
+  PlayerHead reader.
+- The release and nightly workflows passed actionlint. The release matrix,
+  ten package names, five signed updater downloads and eleven README links
+  agree. Flatpak Builder parsed the manifest and AppStream validated the metadata.
+  The ARM64 installer build and signed update on Windows on ARM remain untested.
+
+Manual Wardrobe, server rendering and upgrade checks are pending.
+
+---
+
 # Local OneForAllLauncher 2.13.2 checks
 
 The source includes stable OneClient 2.13.1 at

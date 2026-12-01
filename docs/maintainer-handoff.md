@@ -1,3 +1,32 @@
+# Local OneForAllLauncher 2.14.0
+
+The local integration uses stable upstream `oneclient-2.14.0` at
+`cea024b201db2f9a16346173c3504cdbfc2692f2`. The fork version matches upstream
+again and upgrades the published fork 2.13.2. The fork Nix recipe remains
+pinned to the published release until an updated AppImage is available.
+
+Upstream owns account-file permissions, launch-log redaction and browser
+sign-in translations. The fork retains its existing account serialization,
+private data paths, updater key and endpoint, local Wardrobe and signed Ely.by
+skin fallback. Upstream's new color and cosmetics queries do not run for an
+offline Wardrobe.
+
+The release matrix adds a native Windows ARM64 installer and checks the target
+architecture of both Windows installers. The updater manifest lists signed x64
+and ARM64 packages. The updater first tries the native target on Windows on ARM
+when running an emulated x64 build. The published 2.13.2 updater still selects its
+existing x64 target for the first upgrade. Verify native installation and the
+architecture handover on Windows hardware before describing it as tested.
+
+For manual acceptance, check account and instance continuity, the Microsoft
+Wardrobe and offline cosmetics gate, the Ely.by skin on the Fabric 26.3 server,
+and server-provided skin precedence with the local Wardrobe equipped.
+The owner authorized the push after receiving the local build. Individual
+manual check results were not supplied.
+See [current verification](validation.md#local-oneforalllauncher-2140-checks).
+
+---
+
 # Local OneForAllLauncher 2.13.2
 
 The local integration uses upstream `oneclient-2.13.1` at
