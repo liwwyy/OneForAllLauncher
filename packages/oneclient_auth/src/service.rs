@@ -320,6 +320,8 @@ impl AuthService {
     }
 
     pub async fn list_accounts(&self) -> Vec<MinecraftAccount> {
+        // Keep the launcher's store authoritative. The game's writer does not
+        // preserve the fork's provider-specific account fields.
         self.store.lock().await.list_accounts()
     }
 
