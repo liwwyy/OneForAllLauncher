@@ -497,6 +497,20 @@ async fn start(
     .await?;
 
     let local_skin = crate::local_skin::launch_files(account).await?;
+    let can_force_skin = local_skin.as_ref().is_some_and(|appearance| appearance.skin.is_some())
+        || account.is_elyby()
+        || account.is_custom();
+    let force_skin = if can_force_skin {
+        match crate::clusters::force_skin(state, cluster_id).await {
+            Ok(enabled) => enabled,
+            Err(err) => {
+                tracing::warn!(cluster_id, error = %err, "could not read Force skin preference");
+                false
+            }
+        }
+    } else {
+        false
+    };
     if let Some(appearance) = &local_skin {
         let jar = &appearance.jar;
         classpaths.push(if cfg!(windows) { ';' } else { ':' });
@@ -553,10 +567,18 @@ async fn start(
     if let Some(auth_url) = account.authlib_url() {
         jvm_args.push(super::elyby::java_argument(state, auth_url).await?);
     }
-    match super::elyby::skin_argument(account).await {
-        Ok(Some(agent)) => jvm_args.push(agent),
+    match super::elyby::skin_argument(account, force_skin).await {
+        Ok(Some(agent)) => {
+            if force_skin {
+                jvm_args.push(format!(
+                    "-Doneforall.forceSkin={}",
+                    if account.is_offline() { "local" } else { "provider" }
+                ));
+            }
+            jvm_args.push(agent);
+        }
         Ok(None) => {}
-        Err(_) => tracing::warn!("Ely.by skin fallback unavailable"),
+        Err(_) => tracing::warn!("Account skin hook unavailable"),
     }
 
     drop(launch_slot);

@@ -44,12 +44,12 @@ pub(crate) async fn launch_files(
     let libraries = paths::libraries_dir()?.join("oneforall/local-skin");
     let assets: [(&str, &[u8]); 2] = [
         (
-            "offline-skin-7.jar",
+            "offline-skin-8.jar",
             include_bytes!(concat!(env!("OUT_DIR"), "/offline-skin.jar")),
         ),
         (
-            "offline-skin-bridge-7.jar",
-            include_bytes!(concat!(env!("OUT_DIR"), "/offline-skin-bridge-7.jar")),
+            "offline-skin-bridge-8.jar",
+            include_bytes!(concat!(env!("OUT_DIR"), "/offline-skin-bridge-8.jar")),
         ),
     ];
     for (name, bytes) in assets {
@@ -61,7 +61,7 @@ pub(crate) async fn launch_files(
             polyio::write_atomic(&path, bytes).await?;
         }
     }
-    let jar = libraries.join("offline-skin-7.jar");
+    let jar = libraries.join("offline-skin-8.jar");
     Ok(Some(LaunchAppearance {
         jar,
         skin,

@@ -2762,6 +2762,8 @@
   "oneclient.wardrobe.wear.not_saved": "Wearing %s, but it couldn't be saved to your library. %s",
   "oneclient.wardrobe.wear.wearing": "Wearing %s",
   "oneclient.wardrobe.wear.wearing_done": "Wearing %s.",
+  "fork.cluster.force_skin.title": "Force skin",
+  "fork.cluster.force_skin.description": "Show your selected skin on your client even when the server supplies a different one. Applies on the next launch.",
   "fork.accounts.kind.elyby": "Ely.by account",
   "fork.accounts.kind.custom": "Custom account",
   "fork.onboarding.updates.title": "Updates",

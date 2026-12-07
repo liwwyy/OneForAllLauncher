@@ -15,7 +15,7 @@ use super::cluster_content::{
 use super::clusters::{ListClustersQuery, SharedGroupsQuery};
 use super::package_updates::PackageUpdatesQuery;
 use super::settings_profiles::{
-    ClusterProfileQuery, ClusterSettingsQuery, GameProfileQuery, ListNamedProfilesQuery,
+    ClusterProfileQuery, ClusterSettingsQuery, ForceSkinQuery, GameProfileQuery, ListNamedProfilesQuery,
 };
 use crate::i18n::{t, tf};
 
@@ -311,6 +311,10 @@ pub enum ClusterAction {
         name: String,
     },
     SetSharedPacks {
+        cluster_id: ClusterId,
+        enabled: bool,
+    },
+    SetForceSkin {
         cluster_id: ClusterId,
         enabled: bool,
     },
@@ -635,6 +639,13 @@ impl MutationCapability for ClusterMutation {
                 .map_err(|err| oneclient_content::ContentError::InvalidData {
                     reason: err.to_string(),
                 }),
+            ClusterAction::SetForceSkin { cluster_id, enabled } => {
+                oneclient_core::clusters::set_force_skin(&state, *cluster_id, *enabled)
+                    .await
+                    .map_err(|err| oneclient_content::ContentError::InvalidData {
+                        reason: err.to_string(),
+                    })
+            }
             ClusterAction::VerifyFiles { cluster_id } => {
                 // Reports its own outcome not the generic failure toast a
                 // verify that finds nothing wrong is still a useful result
@@ -934,6 +945,10 @@ impl MutationCapability for ClusterMutation {
                 .body(err)
                 .error()
                 .send();
+        }
+        if matches!(keys, ClusterAction::SetForceSkin { .. }) {
+            QueriesStorage::<ForceSkinQuery>::invalidate_all().await;
+            return;
         }
         let enabled_only = match keys {
             ClusterAction::Batch(actions) => actions

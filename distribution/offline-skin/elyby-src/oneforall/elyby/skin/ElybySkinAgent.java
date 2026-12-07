@@ -11,7 +11,7 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 
-/** Runs after authlib-injector and only hooks the packed-texture API. */
+/** Runs after authlib-injector and the local skin capability hooks. */
 public final class ElybySkinAgent implements ClassFileTransformer {
     private static final String BRIDGE = "oneforall.elyby.skin.ElybyTextures";
     private static final String PROPERTY = "com/mojang/authlib/properties/Property";
@@ -37,7 +37,7 @@ public final class ElybySkinAgent implements ClassFileTransformer {
         try {
             ClassReader reader = new ClassReader(bytes);
             // Install the two hooks together so older Authlib implementations keep their original path.
-            boolean[] found = new boolean[2];
+            boolean[] found = new boolean[3];
             ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
             reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
                 @Override
@@ -56,10 +56,15 @@ public final class ElybySkinAgent implements ClassFileTransformer {
                         found[1] = true;
                         return unpackTextures(original);
                     }
+                    if (System.getProperty("oneforall.forceSkin") != null && method.equals("getTextures")
+                            && descriptor.equals("(Lcom/mojang/authlib/GameProfile;Z)Ljava/util/Map;")) {
+                        found[2] = true;
+                        return legacyTextures(original);
+                    }
                     return original;
                 }
             }, 0);
-            return found[0] && found[1] ? writer.toByteArray() : null;
+            return (found[0] && found[1]) || found[2] ? writer.toByteArray() : null;
         } catch (RuntimeException error) {
             return null;
         }
@@ -83,8 +88,34 @@ public final class ElybySkinAgent implements ClassFileTransformer {
                     visitVarInsn(Opcodes.ALOAD, 1);
                     visitInsn(Opcodes.AASTORE);
                     storeResultType(this, PROPERTY);
-                    invokeBridge(this, "packed");
+                    invokeBridge(this, "packed", true);
                     visitTypeInsn(Opcodes.CHECKCAST, PROPERTY);
+                }
+                super.visitInsn(opcode);
+            }
+        };
+    }
+
+    private static MethodVisitor legacyTextures(MethodVisitor original) {
+        return new MethodVisitor(Opcodes.ASM9, original) {
+            @Override
+            public void visitInsn(int opcode) {
+                if (opcode == Opcodes.ARETURN) {
+                    visitInsn(Opcodes.ICONST_3);
+                    visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Object");
+                    visitInsn(Opcodes.DUP_X1);
+                    visitInsn(Opcodes.SWAP);
+                    visitInsn(Opcodes.ICONST_0);
+                    visitInsn(Opcodes.SWAP);
+                    visitInsn(Opcodes.AASTORE);
+                    for (int arg = 0; arg < 2; arg++) {
+                        visitInsn(Opcodes.DUP);
+                        visitLdcInsn(arg + 1);
+                        visitVarInsn(Opcodes.ALOAD, arg);
+                        visitInsn(Opcodes.AASTORE);
+                    }
+                    invokeBridge(this, "legacy", false);
+                    visitTypeInsn(Opcodes.CHECKCAST, "java/util/Map");
                 }
                 super.visitInsn(opcode);
             }
@@ -105,7 +136,7 @@ public final class ElybySkinAgent implements ClassFileTransformer {
                     visitInsn(Opcodes.AASTORE);
                 }
                 storeResultType(this, TEXTURES);
-                invokeBridge(this, "unpack");
+                invokeBridge(this, "unpack", true);
                 visitInsn(Opcodes.DUP);
                 Label originalPath = new Label();
                 visitJumpInsn(Opcodes.IFNULL, originalPath);
@@ -125,7 +156,7 @@ public final class ElybySkinAgent implements ClassFileTransformer {
         visitor.visitInsn(Opcodes.AASTORE);
     }
 
-    private static void invokeBridge(MethodVisitor visitor, String method) {
+    private static void invokeBridge(MethodVisitor visitor, String method, boolean typedResult) {
         // Resolve the bridge explicitly through bootstrap, even when a mod loader filters its package.
         visitor.visitLdcInsn(BRIDGE);
         visitor.visitInsn(Opcodes.ICONST_0);
@@ -138,7 +169,7 @@ public final class ElybySkinAgent implements ClassFileTransformer {
         for (int arg = 0; arg < 3; arg++) {
             visitor.visitInsn(Opcodes.DUP);
             visitor.visitInsn(Opcodes.ICONST_0 + arg);
-            visitor.visitLdcInsn(Type.getObjectType(arg == 2 ? "java/lang/Class" : "java/lang/Object"));
+            visitor.visitLdcInsn(Type.getObjectType(arg == 2 && typedResult ? "java/lang/Class" : "java/lang/Object"));
             visitor.visitInsn(Opcodes.AASTORE);
         }
         visitor.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Class", "getMethod",

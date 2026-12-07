@@ -364,4 +364,4 @@ pub use queries::{use_begin_elyby_login, use_finish_elyby_login, use_cancel_elyb
 
 
 pub use queries::use_local_wardrobe;
-pub use queries::use_player_skin_when;
+pub use queries::{use_force_skin, use_player_skin_when};

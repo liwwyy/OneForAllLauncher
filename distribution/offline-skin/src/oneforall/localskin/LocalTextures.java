@@ -19,6 +19,21 @@ public final class LocalTextures {
     private static boolean failed;
     private static boolean reported;
     private static boolean reportedDownload;
+    private static final ClassValue<Optional<Method>> PLAYER_PROFILE = new ClassValue<Optional<Method>>() {
+        @Override
+        protected Optional<Method> computeValue(Class<?> type) {
+            Method profile = null;
+            // The Ornithe name is mapped, but the Authlib return type stays stable.
+            for (Method method : type.getMethods()) {
+                if (method.getParameterCount() == 0
+                        && method.getReturnType().getName().equals("com.mojang.authlib.GameProfile")) {
+                    if (profile != null) return Optional.empty();
+                    profile = method;
+                }
+            }
+            return Optional.ofNullable(profile);
+        }
+    };
 
     public static synchronized boolean initialize() {
         if (packed != null) return true;
@@ -141,6 +156,17 @@ public final class LocalTextures {
                 Boolean.getBoolean("oneforall.localSkin.slim") ? "slim" : "default") : Collections.<String, String>emptyMap();
         try { return texture.getConstructor(String.class, Map.class).newInstance(address, metadata); }
         catch (NoSuchMethodException classic) { return texture.getConstructor(String.class).newInstance(address); }
+    }
+
+    public static Object skinTexture(ClassLoader loader) throws ReflectiveOperationException {
+        return initialize() ? texture(loader, url, true) : null;
+    }
+
+    public static boolean matchesPlayer(Object player) throws ReflectiveOperationException {
+        Method profile = PLAYER_PROFILE.get(player.getClass()).orElse(null);
+        if (profile == null) return false;
+        Object subject = profile.invoke(player);
+        return subject != null && own(subject) && username.equals(access(subject, "getName", "name"));
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

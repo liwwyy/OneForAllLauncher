@@ -131,6 +131,26 @@ pub fn use_cluster_settings(cluster_id: ClusterId) -> UseQuery<ClusterSettingsQu
     ))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ForceSkinQuery;
+
+impl QueryCapability for ForceSkinQuery {
+    type Keys = ClusterId;
+    type Ok = bool;
+    type Err = String;
+
+    async fn run(&self, cluster_id: &ClusterId) -> Result<bool, String> {
+        let state = crate::launcher::state().map_err(|err| err.to_string())?;
+        oneclient_core::clusters::force_skin(&state, *cluster_id)
+            .await
+            .map_err(|err| err.to_string())
+    }
+}
+
+pub fn use_force_skin(cluster_id: ClusterId) -> UseQuery<ForceSkinQuery> {
+    use_query(Query::new(cluster_id, ForceSkinQuery))
+}
+
 pub fn try_game_profile(query: &UseQuery<GameProfileQuery>) -> Option<GameSettingsProfile> {
     super::state::settled_or_loading(query)
 }

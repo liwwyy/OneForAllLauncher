@@ -10,8 +10,8 @@ import zipfile
 
 from agent_build import DEFAULT_CACHE, ROOT, build as compile_agent
 
-BRIDGE = "offline-skin-bridge-7.jar"
-ELYBY_BRIDGE = "elyby-skin-bridge-1.jar"
+BRIDGE = "offline-skin-bridge-8.jar"
+ELYBY_BRIDGE = "elyby-skin-bridge-2.jar"
 
 
 def archive(entries):
@@ -40,7 +40,7 @@ def build(output, cache):
 
 def build_elyby(output, cache):
     return build_with_bridge(output, cache, ROOT / "elyby-src", "oneforall.elyby.skin.ElybySkinAgent", ELYBY_BRIDGE,
-                             ("oneforall/elyby/skin/ElybyTextures",))
+                             ("oneforall/elyby/skin/ElybyTextures", "oneforall/elyby/skin/ForcedSkin"))
 
 
 def build_with_bridge(output, cache, source, premain, bridge_name, bridge_classes):

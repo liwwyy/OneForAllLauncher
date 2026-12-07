@@ -13,11 +13,13 @@ public final class LocalSkin {
         try {
             if (System.getProperty("oneforall.localSkin.path") == null) return original;
             String path = original == null ? "" : original.toString();
-            if (original != null && !path.equals("minecraft:textures/entity/steve.png")
-                    && !path.equals("minecraft:textures/entity/alex.png")) return original;
             ClassLoader loader = player.getClass().getClassLoader();
             Class<?> local = Class.forName("net.minecraft.unmapped.C_57778754", false, loader);
             if (!local.isInstance(player)) return original;
+            boolean force = "local".equals(System.getProperty("oneforall.forceSkin"));
+            if (force && !LocalTextures.matchesPlayer(player)) return original;
+            if (!force && original != null && !path.equals("minecraft:textures/entity/steve.png")
+                    && !path.equals("minecraft:textures/entity/alex.png")) return original;
             if (attempted) return texture == null ? original : texture;
             attempted = true;
             BufferedImage image = ImageIO.read(new File(System.getProperty("oneforall.localSkin.path")));

@@ -19,7 +19,8 @@ use crate::components::{
 use crate::hooks::{
     ClusterAction, available_bundles, java_runtimes, load_is_shared, load_setting_files,
     load_sync_left_out, loader_versions, mutation_is_running, query_error, settled_or_loading,
-    try_game_profile, use_available_bundles, use_cloud_sync, use_cluster_mutation, use_clusters,
+    try_default_account, try_game_profile, use_available_bundles, use_cloud_sync,
+    use_cluster_mutation, use_clusters, use_current_account, use_force_skin,
     use_dispatch, use_game_profile, use_game_snapshot, use_graphics_backend, use_has_game_options,
     use_installs_snapshot, use_is_migration_source, use_java_runtimes, use_launcher,
     use_loader_versions, use_migratable_routes, use_release_migration_checking,
@@ -62,6 +63,10 @@ impl Component for ClusterSettings {
         let cluster_id = self.cluster_id;
         let global = use_settings_snapshot().settings.global_game_settings;
 
+        let account_query = use_current_account();
+        let can_force_skin = try_default_account(&account_query).is_some_and(|account| {
+            account.is_offline() || account.is_elyby() || account.is_custom()
+        });
         let cluster = use_cluster(cluster_id);
         let profile_name = cluster
             .as_ref()
@@ -292,6 +297,7 @@ impl Component for ClusterSettings {
                     )))
                     .child(ShortcutRow { cluster_id }.into_element())
                     .child(section_header(t("oneclient.cluster.settings.section.game")))
+                    .append_children(can_force_skin.then(|| ForceSkinRow { cluster_id }.into_element()))
                     .child(profile_row(
                         generation,
                         "ToggleRow",
@@ -847,6 +853,37 @@ impl Component for ResetInstanceRow {
                 )
                 .into_element()
             }))
+    }
+}
+
+#[derive(PartialEq)]
+struct ForceSkinRow {
+    cluster_id: i64,
+}
+
+impl Component for ForceSkinRow {
+    fn render(&self) -> impl IntoElement {
+        let cluster_id = self.cluster_id;
+        let query = use_force_skin(cluster_id);
+        let mutation = use_cluster_mutation();
+        let enabled = settled_or_loading(&query);
+        let pending = mutation_is_running(&mutation);
+        let on_toggle: EventHandler<()> = (move |()| {
+            if let Some(enabled) = enabled && !pending {
+                mutation.mutate(ClusterAction::SetForceSkin {
+                    cluster_id,
+                    enabled: !enabled,
+                });
+            }
+        })
+        .into();
+
+        settings_row(
+            IconType::Brush01,
+            t("fork.cluster.force_skin.title"),
+            t("fork.cluster.force_skin.description"),
+            toggle_controlled(enabled.unwrap_or(false), on_toggle).disabled(enabled.is_none() || pending),
+        )
     }
 }
 

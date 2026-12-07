@@ -1,4 +1,5 @@
 pub(crate) mod java_override;
+mod force_skin;
 mod last_account;
 mod loader_update;
 mod migrate;
@@ -11,6 +12,7 @@ mod reset;
 mod share;
 mod unlink_legacy;
 
+pub use force_skin::{force_skin, set_force_skin};
 pub use java_override::apply_bundle_java_override;
 pub use last_account::{last_account, set_last_account};
 pub use loader_update::{

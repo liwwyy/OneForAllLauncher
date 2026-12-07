@@ -42,14 +42,15 @@ pub(super) async fn java_argument(state: &LauncherState, auth_url: &str) -> Laun
 
 pub(super) async fn skin_argument(
     account: &oneclient_auth::MinecraftAccount,
+    force: bool,
 ) -> LauncherResult<Option<String>> {
-    if !account.is_elyby() {
+    if !(account.is_elyby() || force && (account.is_offline() || account.is_custom())) {
         return Ok(None);
     }
 
     let directory = paths::libraries_dir()?.join("oneforall/elyby");
-    let jar = directory.join("elyby-skin-1.jar");
-    let bridge = directory.join("elyby-skin-bridge-1.jar");
+    let jar = directory.join("elyby-skin-2.jar");
+    let bridge = directory.join("elyby-skin-bridge-2.jar");
     for (path, bytes) in [
         (
             &jar,
@@ -57,7 +58,7 @@ pub(super) async fn skin_argument(
         ),
         (
             &bridge,
-            include_bytes!(concat!(env!("OUT_DIR"), "/elyby-skin-bridge-1.jar")).as_slice(),
+            include_bytes!(concat!(env!("OUT_DIR"), "/elyby-skin-bridge-2.jar")).as_slice(),
         ),
     ] {
         if !tokio::fs::read(path)

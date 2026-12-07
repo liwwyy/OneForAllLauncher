@@ -18,6 +18,12 @@ class OfflineSkinAgentTest(unittest.TestCase):
             agent = work / 'offline-skin.jar'
             subprocess.run([sys.executable, str(ROOT / "build.py"), "--output", str(agent)], check=True, capture_output=True)
             sources = {
+                'com/mojang/authlib/GameProfile.java': '''package com.mojang.authlib;
+public class GameProfile {
+  public String name = "Player";
+  public java.util.UUID getId() { return java.util.UUID.fromString("12345678-1234-1234-1234-123456789abc"); }
+  public String getName() { return name; }
+}''',
                 'net/minecraft/unmapped/C_22168528.java': '''package net.minecraft.unmapped;
 public class C_22168528 {
   public final String value;
@@ -38,7 +44,10 @@ public C_22168528 m_68930603() {
 public String m_63406370() { return serverSkin ? "server-model" : "default"; }
 }''',
                 'net/minecraft/unmapped/C_57778754.java': '''package net.minecraft.unmapped;
-public class C_57778754 extends C_23527099 {}''',
+public class C_57778754 extends C_23527099 {
+  public final com.mojang.authlib.GameProfile profile = new com.mojang.authlib.GameProfile();
+  public com.mojang.authlib.GameProfile gameProfile() { return profile; }
+}''',
                 'net/minecraft/client/Minecraft.java': '''package net.minecraft.client;
 public class Minecraft {
 public static Minecraft m_20213497() { return new Minecraft(); }
@@ -57,7 +66,14 @@ String skin = local.m_68930603().value;
 if (!skin.equals(expected ? "oneforall-local-skin" : defaultSkin)) throw new AssertionError("Local skin: " + skin);
 if (!local.m_63406370().equals(expected ? "slim" : "default")) throw new AssertionError("Local model");
 local.serverSkin = true;
-if (!local.m_68930603().value.equals("minecraft:skins/server") || !local.m_63406370().equals("server-model")) throw new AssertionError("Changed server skin");
+boolean force = expected && "local".equals(System.getProperty("oneforall.forceSkin"));
+if (!local.m_68930603().value.equals(force ? "oneforall-local-skin" : "minecraft:skins/server")
+        || !local.m_63406370().equals(force ? "slim" : "server-model")) throw new AssertionError("Wrong server skin precedence");
+if (force) {
+    local.profile.name = "Other";
+    if (!local.m_68930603().value.equals("minecraft:skins/server")) throw new AssertionError("Changed switched account's skin");
+    local.profile.name = "Player";
+}
 local.serverSkin = false;
 if (!local.m_68930603().value.equals(skin)) throw new AssertionError("Lost the local fallback");
 }
@@ -71,11 +87,12 @@ if (!local.m_68930603().value.equals(skin)) throw new AssertionError("Lost the l
             java = str(Path(builder.javac()).with_name('java')) if Path(builder.javac()).is_absolute() else 'java'
             # Prepare the PNG before premain starts the private texture server.
             subprocess.run([java, '-Djava.awt.headless=true', '-cp', str(work), 'TestSkin', 'false', str(work / 'skin.png')], check=True)
-            for enabled, exists in [(True, True), (False, True), (True, False)]:
+            for enabled, exists, force in [(True, True, False), (False, True, False), (True, False, False), (True, True, True)]:
                 path = str(work / 'skin.png') if exists else 'missing'
                 subprocess.run([java, '-Xverify:all', '-Djava.awt.headless=true', f'-javaagent:{agent}',
                                 f'-Doneforall.localSkin.offlineAccount={str(enabled).lower()}',
                                 f'-Doneforall.localSkin.path={path}', '-Doneforall.localSkin.slim=true',
+                                f'-Doneforall.forceSkin={"local" if force else "off"}',
                                 '-Doneforall.localSkin.uuid=12345678-1234-1234-1234-123456789abc',
                                 '-Doneforall.localSkin.username=Player', '-Doneforall.localSkin.ornithe189=true',
                                 '-cp', os.pathsep.join([str(work), str(agent)]), 'TestSkin', str(enabled and exists).lower(), path], check=True)

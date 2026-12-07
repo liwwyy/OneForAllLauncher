@@ -120,7 +120,7 @@ pub use screenshots::{
     use_cluster_screenshots, use_local_image, use_screenshot_action, use_screenshot_folder_watch,
 };
 pub use settings_profiles::{
-    try_game_profile, use_cluster_profile, use_cluster_settings, use_game_profile,
+    try_game_profile, use_cluster_profile, use_cluster_settings, use_force_skin, use_game_profile,
     use_named_profiles,
 };
 pub use skin::{use_player_skin, use_player_skin_when};

@@ -37,6 +37,10 @@ public final class ElybySkinTest {
     private static final String SKIN = "https://textures.minecraft.net/texture/0123456789";
 
     public static void main(String[] args) throws Exception {
+        if (args[0].equals("prepare")) {
+            javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(64, 64, 2), "png", new File(args[1]));
+            return;
+        }
         boolean enabled = Boolean.parseBoolean(args[0]);
         run(enabled);
         String[] paths = System.getProperty("java.class.path").split(Pattern.quote(File.pathSeparator));
@@ -51,7 +55,8 @@ public final class ElybySkinTest {
         }) {
             Class.forName("ElybySkinTest", true, restricted).getMethod("run", boolean.class).invoke(null, enabled);
         }
-        System.out.println("PASS: Ely.by skin fallback in real Authlib and a restricted loader, enabled=" + enabled);
+        System.out.println("PASS: Authlib skins with a restricted loader, enabled=" + enabled
+                + ", force=" + System.getProperty("oneforall.forceSkin", "off"));
     }
 
     public static void run(boolean enabled) throws Exception {
@@ -60,6 +65,11 @@ public final class ElybySkinTest {
         KeyPair keys = generator.generateKeyPair();
         ServicesKeyInfo verify = MinecraftServicesKeyInfo.parse(keys.getPublic().getEncoded());
         Session session = new Session(verify);
+        String mode = System.getProperty("oneforall.forceSkin", "");
+        if (!mode.isEmpty()) {
+            forceSkin(session, keys, verify, mode.equals("local"));
+            return;
+        }
         GameProfile own = new GameProfile(OFFLINE, "Player");
         require(session.getPackedTextures(new GameProfile(OFFLINE, "Other")) == null, "Matched a different name");
         require(session.getPackedTextures(new GameProfile(REGISTERED, "Player")) == null, "Matched a different UUID");
@@ -97,6 +107,47 @@ public final class ElybySkinTest {
 
         session.reply = null;
         require(session.unpackTextures(marker) == MinecraftProfileTextures.EMPTY, "Missing provider profile broke rendering");
+    }
+
+    private static void forceSkin(Session session, KeyPair keys, ServicesKeyInfo verify, boolean local) throws Exception {
+        String serverSkin = "https://textures.minecraft.net/texture/server";
+        String serverCape = "https://textures.minecraft.net/texture/cape";
+        String serverElytra = "https://textures.minecraft.net/texture/elytra";
+        Property original = signed(keys, verify, "{\"textures\":{\"SKIN\":{\"url\":\"" + serverSkin
+                + "\"},\"CAPE\":{\"url\":\"" + serverCape + "\"},\"ELYTRA\":{\"url\":\"" + serverElytra + "\"}}}");
+        Property provider = signed(keys, verify, "{\"textures\":{\"SKIN\":{\"url\":\"" + SKIN + "\"}}}");
+        UUID gameId = local ? REGISTERED : OFFLINE;
+        GameProfile own = profile(gameId, original);
+        require(session.getPackedTextures(profile(UUID.randomUUID(), original)) == original, "Changed another player");
+        require(session.getPackedTextures(new GameProfile(gameId, "Other", own.properties())) == original,
+                "Matched another account name");
+        Property marker = session.getPackedTextures(own);
+        require(marker != original && session.getPackedTextures(own) == marker, "Missing stable own-player marker");
+        require(session.lookups == 0, "Profile lookup happened before asynchronous decode");
+        require(session.unpackTextures(original).skin().getUrl().equals(serverSkin), "Original property changed");
+        session.reply = new ProfileResult(profile(REGISTERED, provider));
+        MinecraftProfileTextures textures = session.unpackTextures(marker);
+        String skin = textures.skin().getUrl();
+        require(local ? skin.startsWith("http://127.0.0.1:") : skin.equals(SKIN), "Selected skin did not win");
+        require(textures.cape().getUrl().equals(serverCape), "Changed server cape");
+        require(textures.elytra().getUrl().equals(serverElytra), "Changed server elytra");
+        require(textures.signatureState() == (local ? SignatureState.UNSIGNED : SignatureState.SIGNED),
+                "Reported incorrect signature state for the replacement skin");
+        require(own.id().equals(gameId), "Changed player identity");
+        if (!local) {
+            session.reply = new ProfileResult(profile(REGISTERED, new Property("textures", provider.value(), "AA==")));
+            require(session.unpackTextures(marker).skin().getUrl().equals(serverSkin), "Accepted invalid signature");
+            session.reply = null;
+            require(session.unpackTextures(marker).skin().getUrl().equals(serverSkin), "Missing fallback broke server skin");
+        }
+    }
+
+    private static Property signed(KeyPair keys, ServicesKeyInfo verify, String json) throws Exception {
+        String packed = Base64.getEncoder().encodeToString(json.getBytes(StandardCharsets.UTF_8));
+        Signature signer = Signature.getInstance(verify.signature().getAlgorithm());
+        signer.initSign(keys.getPrivate());
+        signer.update(packed.getBytes(StandardCharsets.UTF_8));
+        return new Property("textures", packed, Base64.getEncoder().encodeToString(signer.sign()));
     }
 
     private static GameProfile profile(UUID id, Property texture) {
