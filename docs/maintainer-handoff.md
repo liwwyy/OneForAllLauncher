@@ -1,9 +1,40 @@
-# Local OneForAllLauncher 2.14.0
+# Local OneForAllLauncher 2.14.1 integration
 
-The local integration uses stable upstream `oneclient-2.14.0` at
-`cea024b201db2f9a16346173c3504cdbfc2692f2`. The fork version matches upstream
-again and upgrades the published fork 2.13.2. The fork Nix recipe remains
-pinned to the published release until an updated AppImage is available.
+The pending merge is based on stable upstream `oneclient-2.14.1` at
+`7a5d7cf590b5d8a9ce46bfebe803238bd0c64001`. The fork parent is `aaa7cb52`,
+which pins Nix to the currently published 2.14.0 AppImage. The owner requested
+the merge and a local build for review. The prior edits to the documentation,
+README icon and ignore rules were carried forward.
+
+Keep the existing credential schema, account store ownership and launch
+selection. The fork leaves out the upstream disk reload and post-exit account
+sync. The last-used-account prompt uses the stable launcher account ID and can
+offer offline, Ely.by and custom accounts even without a Microsoft account.
+Official Plus token handoff and gift codes retain Microsoft and consent checks.
+
+The offline Wardrobe and account picker pass local PNGs directly to the
+upstream player preview decoder. The owner reproduced the classic-arm artifact
+in stock OneLauncher. The fork leaves that renderer issue to upstream.
+
+The owner approved publication and deferred the PolyPlus account-file fix. The stable
+HUD bundles for 1.8.9 Ornithe and 26.3 Fabric ship PolyPlus 2.6.1. The shipped JARs
+still search ancestor directories and stock OneClient paths for `auth.json`.
+They can rewrite the selected file using a schema that omits the fork's
+provider fields. Leaving out launcher reload does not prevent a game-side disk
+write. Review account switches only with isolated disposable game libraries and
+test accounts, including a synthetic stock store. No managed mod was altered.
+See [2.14.1 checks](validation.md#local-oneforalllauncher-2141-checks).
+
+---
+
+# OneForAllLauncher 2.14.0
+
+The fork published 2.14.0 on 2026-12-01 from
+`6f15dea6d9847c5ddc23494a4253bce976645e72`, based on stable upstream
+`oneclient-2.14.0` at `cea024b201db2f9a16346173c3504cdbfc2692f2`.
+The release includes the updated AppImage. The Nix updater pinned it in
+`aaa7cb52`.
+[GitHub release](https://github.com/liwwyy/OneForAllLauncher/releases/tag/oneforall-2.14.0) · [Nix recipe](../nix/package.nix)
 
 Upstream owns account-file permissions, launch-log redaction and browser
 sign-in translations. The fork retains its existing account serialization,
@@ -11,19 +42,19 @@ private data paths, updater key and endpoint, local Wardrobe and signed Ely.by
 skin fallback. Upstream's new color and cosmetics queries do not run for an
 offline Wardrobe.
 
-The release matrix adds a native Windows ARM64 installer and checks the target
-architecture of both Windows installers. The updater manifest lists signed x64
-and ARM64 packages. The updater first tries the native target on Windows on ARM
-when running an emulated x64 build. The published 2.13.2 updater still selects its
-existing x64 target for the first upgrade. Verify native installation and the
-architecture handover on Windows hardware before describing it as tested.
+The release includes native Windows x64 and ARM64 installers, and the published
+updater manifest lists signed downloads for both. From 2.14.0 onward, the updater
+first tries the native target on Windows on ARM when running an emulated x64
+build. The 2.13.2 updater selects its existing x64 target for the first upgrade.
+Native installation and architecture handover still need verification on
+Windows on ARM hardware.
 
 For manual acceptance, check account and instance continuity, the Microsoft
 Wardrobe and offline cosmetics gate, the Ely.by skin on the Fabric 26.3 server,
 and server-provided skin precedence with the local Wardrobe equipped.
 The owner authorized the push after receiving the local build. Individual
 manual check results were not supplied.
-See [current verification](validation.md#local-oneforalllauncher-2140-checks).
+See [local verification](validation.md#local-oneforalllauncher-2140-checks).
 
 ---
 

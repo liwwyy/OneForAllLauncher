@@ -9,11 +9,20 @@ The fork's **signed automatic updates** are separate: those signatures verify
 update packages using the launcher's embedded public key. They do not supply a
 Windows publisher certificate or Apple notarization.
 
-## Before opening a blocked download
+## Check your download
 
-Download only from [this fork's GitHub Releases](https://github.com/liwwyy/OneForAllLauncher/releases).
+Choose the installer for your operating system and processor from the [Stable Releases table](../README.md#stable-releases).
+On Windows, check **Settings → System → About → System type** for an x64 or ARM-based processor. On macOS, check **Apple menu → About This Mac** for an Apple chip or Intel processor.
 
-If the installation executable gives you an error, verify that you got the correct executable version for your pc (for example using the arm version on a x64 machine) and try redownloading to see if it fixes the issue. Furthermore you can check the checksums provided in the releases if you're a geek
+Download `SHA256SUMS.txt` from the same release as the installer. In the download folder, run the command for your system, replacing `PACKAGE_FILENAME` with the file you downloaded.
+
+| Operating system | Command |
+| --- | --- |
+| Windows (PowerShell) | `Get-FileHash -Algorithm SHA256 -LiteralPath './PACKAGE_FILENAME'` |
+| macOS (Terminal) | `shasum -a 256 './PACKAGE_FILENAME'` |
+| Linux (Terminal) | `sha256sum './PACKAGE_FILENAME'` |
+
+Compare the result with the entry for that exact filename in `SHA256SUMS.txt`. If the hashes differ, download the package again from [GitHub Releases](https://github.com/liwwyy/OneForAllLauncher/releases) and check it before opening it.
 
 ## Windows: SmartScreen / Windows protected your PC
 
@@ -67,10 +76,9 @@ these cases.
 
 A Gatekeeper exception cannot fix a binary built for a different CPU or a missing
 system API. Use the asset matching your chip and check the current release notes
-for OS requirements. The package currently declares a 10.14 minimum, but that
-metadata does not establish compatibility with every older Intel Mac; Apple
-Silicon and native dependencies have their own OS requirements. Older macOS
-versions remain subject to actual package testing.
+for OS requirements. The 2.14.0 release workflow targets macOS 10.14 for the
+Intel build. Compatibility on older Intel Macs depends on the hardware and
+native dependencies. Apple Silicon requires its own build.
 
 If the installed app closes immediately, launch its executable from Terminal to
 collect the error:

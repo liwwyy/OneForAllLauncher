@@ -1,13 +1,13 @@
 # Offline wardrobe
 
-Select a standalone offline account and open **Wardrobe**. Look for **Local**
-beside the page title. The launcher uses the same cards, menus and 3D preview
-as OneLauncher. The **Cosmetics** tab is disabled
-for offline accounts. Local skins and capes are visible only in your game client,
-and selections take effect the next time you launch Minecraft.
-If a server supplies your character's appearance, Minecraft uses the server's
-textures. Your Wardrobe selection stays equipped for worlds without server
-textures.
+Select a standalone offline account and open **Wardrobe**. The **Local** label
+identifies your offline library. Use **Skins**, **Capes** and **Outfits** to
+customize your appearance. The **Cosmetics** tab is disabled for offline accounts.
+
+Your selection takes effect the next time you launch Minecraft and is visible
+only in your game client. If a server supplies textures for your character,
+Minecraft displays those textures. Your saved selection applies again when you
+play without server-supplied textures.
 
 ## Skins
 

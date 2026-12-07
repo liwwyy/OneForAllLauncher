@@ -9,8 +9,27 @@ OneLauncher.iml
 /prompt.md
 /icon-transparent.png
 /export.svg
-
 /icons/
+
+# Local agent handoff
+/CHAT_HANDOFF.md
 
 # Generated Python bytecode from build and test scripts
 __pycache__/
+
+# Local credential files and test data
+.env
+.env.*
+*.env
+!.env.example
+!.env.template
+!*.env.example
+!*.env.template
+secrets/
+.local/
+*.pem
+*.key
+*.p12
+*.pfx
+id_ed25519
+id_rsa

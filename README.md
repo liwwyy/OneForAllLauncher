@@ -6,9 +6,7 @@
 <a style="color:#f5c2e7">OneForAll Launcher</a>
 </h1>
 
-A OneLauncher/OneClient fork that **removes offline account restrictions** and adds Ely.by and custom authentication server support.
-
-This fork is **not** endorsed by Polyfrost/OneLauncher
+An independently maintained OneLauncher/OneClient fork with standalone offline accounts, Ely.by sign-in, and support for custom Yggdrasil authentication servers.
 
 <div>
 
@@ -22,28 +20,28 @@ This fork is **not** endorsed by Polyfrost/OneLauncher
 </div>
 
 > [!NOTE]
-> **Don't trust this fork?** Install the official OneClient modpack through a well known standalone launcher with offline-account and Modrinth support, using the community-recommended route for offline/cracked players. Follow the [OneClient modpack alternative guide](docs/oneclient-modpack-alternative-guide.md).
+> You can also play Polyfrost’s official OneClient modpack with an offline account using Freesm. Follow the [OneClient modpack alternative guide](docs/oneclient-modpack-alternative-guide.md).
 
 ## Stable Releases
 
-Download **OneForAllLauncher 2.14.0** from the direct links below. Choose the package matching your operating system and processor. See [GitHub Releases](https://github.com/liwwyy/OneForAllLauncher/releases/latest) for the latest published version.
+Download **OneForAllLauncher 2.14.1** from the direct links below. Choose the package matching your operating system and processor. See [GitHub Releases](https://github.com/liwwyy/OneForAllLauncher/releases/latest) for the latest published version.
 
 | Operating system | Architecture | Direct download | Installation |
 | --- | --- | --- | --- |
-| Windows | x64 (Intel / AMD) | 🔄 [`.exe`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.0/OneForAllLauncher_2.14.0_windows_x86_64.exe) | Run the installer. |
-| Windows on ARM | ARM64 | 🔄 [`.exe`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.0/OneForAllLauncher_2.14.0_windows_aarch64.exe) | Run the installer. |
-| Linux — CachyOS, Arch and other distributions | x64 (Intel / AMD) | 🔄 [`.AppImage`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.0/OneForAllLauncher_2.14.0_linux_x86_64.AppImage) | Mark executable, then run. |
-| Linux — Debian, Ubuntu, Linux Mint | x64 (Intel / AMD) | [`.deb`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.0/OneForAllLauncher_2.14.0_linux_x86_64.deb) | Install with your package manager. |
-| Linux — Fedora, openSUSE and other RPM distributions | x64 (Intel / AMD) | [`.rpm`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.0/OneForAllLauncher_2.14.0_linux_x86_64.rpm) | Install with your package manager. |
-| Linux — Flatpak | x64 (Intel / AMD) | [`.flatpak`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.0/OneForAllLauncher_2.14.0_linux_x86_64.flatpak) | Run `flatpak install ./OneForAllLauncher_2.14.0_linux_x86_64.flatpak`. |
-| macOS — Apple Silicon (M-series) | ARM64 | 🔄 [`.dmg`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.0/OneForAllLauncher_2.14.0_darwin_aarch64.dmg) | Open the DMG and copy the app to Applications. |
-| macOS — Intel | x64 | 🔄 [`.dmg`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.0/OneForAllLauncher_2.14.0_darwin_x86_64.dmg) | Open the DMG and copy the app to Applications. |
-| macOS — Apple Silicon (M-series) | ARM64 | 🔄 [`.app.tar.gz`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.0/OneForAllLauncher_2.14.0_darwin_aarch64.app.tar.gz) | Extract and move the app to Applications. |
-| macOS — Intel | x64 | 🔄 [`.app.tar.gz`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.0/OneForAllLauncher_2.14.0_darwin_x86_64.app.tar.gz) | Extract and move the app to Applications. |
+| Windows | x64 (Intel / AMD) | 🔄 [`.exe`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/OneForAllLauncher_2.14.1_windows_x86_64.exe) | Run the installer. |
+| Windows on ARM | ARM64 | 🔄 [`.exe`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/OneForAllLauncher_2.14.1_windows_aarch64.exe) | Run the installer. |
+| Linux — CachyOS, Arch and other distributions | x64 (Intel / AMD) | 🔄 [`.AppImage`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/OneForAllLauncher_2.14.1_linux_x86_64.AppImage) | Mark executable, then run. |
+| Linux — Debian, Ubuntu, Linux Mint | x64 (Intel / AMD) | [`.deb`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/OneForAllLauncher_2.14.1_linux_x86_64.deb) | Install with your package manager. |
+| Linux — Fedora, openSUSE and other RPM distributions | x64 (Intel / AMD) | [`.rpm`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/OneForAllLauncher_2.14.1_linux_x86_64.rpm) | Install with your package manager. |
+| Linux — Flatpak | x64 (Intel / AMD) | [`.flatpak`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/OneForAllLauncher_2.14.1_linux_x86_64.flatpak) | Run `flatpak install ./OneForAllLauncher_2.14.1_linux_x86_64.flatpak`. |
+| macOS — Apple Silicon (M-series) | ARM64 | 🔄 [`.dmg`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/OneForAllLauncher_2.14.1_darwin_aarch64.dmg) | Open the DMG and copy the app to Applications. |
+| macOS — Intel | x64 | 🔄 [`.dmg`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/OneForAllLauncher_2.14.1_darwin_x86_64.dmg) | Open the DMG and copy the app to Applications. |
+| macOS — Apple Silicon (M-series) | ARM64 | 🔄 [`.app.tar.gz`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/OneForAllLauncher_2.14.1_darwin_aarch64.app.tar.gz) | Extract and move the app to Applications. |
+| macOS — Intel | x64 | 🔄 [`.app.tar.gz`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/OneForAllLauncher_2.14.1_darwin_x86_64.app.tar.gz) | Extract and move the app to Applications. |
 
-🔄 Supports in-launcher automatic updates when enabled. For DEB, RPM and Flatpak installations, download and install newer packages manually.
+🔄 The installed launcher can apply updates when enabled. On macOS, both downloads install the same app bundle and the updater uses a signed `.app.tar.gz`. For DEB, RPM and Flatpak installations, download and install newer packages manually.
 
-Verify downloads with [SHA256SUMS.txt](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.0/SHA256SUMS.txt). If Windows SmartScreen or macOS Gatekeeper blocks the launcher, see [installation warnings and troubleshooting](docs/installation-troubleshooting.md).
+See the [2.14.1 release notes](https://github.com/liwwyy/OneForAllLauncher/releases/tag/oneforall-2.14.1) for changes and [SHA256SUMS.txt](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/SHA256SUMS.txt) for download verification. The [installation guide](docs/installation-troubleshooting.md) explains how to check your download and handle SmartScreen or Gatekeeper warnings.
 
 ## Fork Sync Notice
 
@@ -122,30 +120,19 @@ recommended free checks, what they establish, and their current status.
 - Choose from 50 Minecraft capes or import a custom 64 × 32 PNG from a file or URL. Saved capes can be equipped offline, including with the default skin.
 - See local offline skins and Ely.by skins in game, including the PolyPlus head preview. Manage Ely.by skins from the Wardrobe link. On supported versions, the Ely.by fallback displays your own skin when a server assigns your offline UUID and provides no texture. Local skins use classic arms in Minecraft versions before 1.8.
 - Choose automatic, signature-verified updates from this fork’s GitHub releases, or check for updates manually in Launcher settings.
-- Install alongside upstream OneClient using separate accounts, settings and game data.
-- Based on upstream OneLauncher, with the fork-specific changes described here.
+- Install alongside upstream OneClient with separate accounts and settings. You can [share a game library](#choosing-the-game-data-folder) or use separate libraries.
 - Free and open-source under GPL-3.0-only.
 
-### Offline account limitations
+### Known limitations
 
-Offline accounts can be used for singleplayer and servers configured to accept offline players. Servers requiring Microsoft/Mojang authentication still need an account with Minecraft access. Initial game, loader and mod downloads require an internet connection.
+For offline, Ely.by and custom accounts, enable **Force skin** under **Instance settings → Settings → Game** to prefer your own skin on your client. It is off by default.
 
-> [!IMPORTANT]
-> **PolyPlus world hosting, social and cosmetic features do not work with offline accounts.** The launcher's current PolyPlus integration requires an authenticated Microsoft Minecraft account; Ely.by and custom accounts also do not enable these services.
-
-> [!NOTE]
-> **PolyPlus may show an Ely.by account as “Microsoft” in its in-game account switcher.** This is a provider-label quirk; the account still uses Ely.by authentication and skins. The label does not grant access to Microsoft or PolyPlus authenticated services.
+See [known limitations](docs/known-limitations.md) for account, PolyPlus and platform signing details.
 
 ## Installation
 
 > [!WARNING]
-> Windows installers do not have trusted code signing, and macOS builds are not Developer ID signed/notarized. **Windows SmartScreen or macOS Gatekeeper may block the launcher.** Some macOS versions and hardware combinations may also be incompatible. See [installation warnings and troubleshooting](docs/installation-troubleshooting.md) for per-app opening steps, compatibility checks and Windows screenshots.
-
-### OneClient setup for offline accounts
-
-Follow the [community setup guide for offline accounts](docs/oneclient-modpack-alternative-guide.md):
-use a standalone launcher with offline-account and Modrinth modpack support,
-such as Freesm, and install the official OneClient modpack through it.
+> Windows SmartScreen or macOS Gatekeeper may block the launcher. See [known limitations](docs/known-limitations.md#unsigned-windows-and-macos-builds) and [installation troubleshooting](docs/installation-troubleshooting.md) for details.
 
 ### Choosing the game data folder
 
@@ -179,13 +166,15 @@ select **OneClient folder** again in Settings to use its actual library.
 
 ### Launcher updates
 
-Version **2.14.0** is based on OneLauncher 2.14.0. GitHub release tags retain the `oneforall-` prefix.
+Version **2.14.1** is based on OneLauncher 2.14.1. GitHub release tags retain the `oneforall-` prefix.
 
 Pushes to `main` automatically build and publish the workspace version when its release/tag does not already exist. Existing versions are skipped; the release workflow can also be started manually. Check [release build results](https://github.com/liwwyy/OneForAllLauncher/actions/workflows/oneclient_release.yml) for package availability and failures.
 
 Setup shows **automatic updates selected by default**. Press **Enter** or **Next** to confirm it, or select **Update manually** to opt out. Viewing the page alone does not enable updates, and existing installations retain their saved preference. Change this later in **Settings → Launcher → Updates**. Opting out disables background update checks. The **Check for updates** button works with either setting and asks before installing an available update.
 
-Updates come from this fork’s stable GitHub releases, and package signatures are verified before installation. Restart the launcher to apply an installed update. Windows installers, macOS app bundles and Linux AppImages support self-updates; DEB, RPM and Flatpak installations and development builds show a download notice instead.
+Updates come from this fork’s stable GitHub releases. The launcher verifies the package signature before installing an update. Restart the launcher to apply it. Windows installers, installed macOS app bundles and Linux AppImages support self-updates. DEB, RPM and Flatpak installations and debug builds show a download notice instead.
+
+On Windows on ARM, choose the ARM64 installer for a fresh install. An emulated x64 launcher on version 2.14.0 or later can select a native ARM64 package when a newer release provides one. To switch from the x64 build now, download the ARM64 installer from the table above.
 
 Upgrades use the existing fork data directory, including a previously selected custom data location, so accounts, settings and installed instances remain available. The fork keeps separate installation and launch identities from upstream OneClient so both can be installed and run on the same machine.
 
@@ -284,7 +273,7 @@ Start with the [maintainer handoff](docs/maintainer-handoff.md) for implementati
 
 The launcher contacts third-party services for sign-in, game metadata, downloads, skins and enabled online features. These include Microsoft/Mojang, Ely.by when you use an Ely.by account, your chosen authentication server for custom accounts, Polyfrost services, and mod/content providers. Those services receive the requests needed to provide their features; an offline account does not make all launcher activity offline.
 
-- **Launcher updates:** optional and off until you opt in during setup or in **Settings → Launcher → Updates**. When enabled, startup checks request this fork’s `latest.json` from GitHub Releases and download newer signed packages when available. GitHub receives your public IP and normal HTTP request information. **Check for updates** sends a check even when automatic updates are off, and asks before installing.
+- **Launcher updates** are optional. When enabled, startup checks request this fork’s `latest.json` from GitHub Releases and download newer signed packages on supported installations. GitHub receives your public IP and normal HTTP request information. **Check for updates** sends a request even when automatic updates are off and asks before installing on supported installations. See [Launcher updates](#launcher-updates) for setup and package details.
 - **Crash reporting:** controlled by **Settings → Launcher → Crash Reporting** and applies after restarting. Reports require reporting to be enabled and the build to have a configured Sentry endpoint. Declining the terms/privacy consent disables reporting. Fork builds have no Sentry endpoint by default; it must be supplied at build time through `ONEFORALL_SENTRY_DSN`.
 - **Discord Rich Presence:** enabled by default and controlled by **Settings → Launcher → Discord RPC**. When enabled, it shares launcher/game activity with your running Discord client.
 - **Online username check:** **Check for online usernames with the same name** in the offline-account popup is unchecked by default in both onboarding and account settings. When enabled, valid usernames are sent over HTTPS to Mojang's public profile lookup at `api.mojang.com/users/profiles/minecraft/<username>` after a short pause in typing. Mojang receives the queried name and your public IP address; no passwords or account tokens are sent. Clearing the checkbox or closing the popup cancels pending checks. Matches and lookup failures are informational: you can still create the offline account, and its offline UUID stays unchanged. With the checkbox off, this feature sends no lookup requests.

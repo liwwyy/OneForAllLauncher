@@ -91,11 +91,14 @@ The VanillaHUD preview workaround was retired after verifying the fix in the
 stable 1.8.9 Ornithe bundle and confirming the Ely.by preview in game. Preserve
 authlib-injector for Ely.by and custom launches.
 
-The separate source-built Ely.by skin fallback uses the selected account's
-registered UUID for a signed texture lookup only when the game supplies that
-account's exact offline UUID and name without a texture. Keep multiplayer
-identity, existing server textures, signature validation and TLS intact.
-Do not load the fallback for other account types or change other players' skins.
+The separate source-built Ely.by fallback uses the selected account's registered
+UUID for a signed texture lookup when the game supplies that account's exact
+offline UUID and name without a texture. The per-instance Force skin opt-in
+also uses this hook for verified provider skins and for a selected offline PNG.
+Force skin replaces only the launched account's skin and preserves decoded
+capes and elytra, multiplayer identity, native signature checks and TLS. Keep
+the toggle off by default and hide it for Microsoft accounts. Only load the
+hook for a custom account when Force skin is enabled.
 
 Use the upstream Launch flow for all account types. Preserve the applied
 `offline_launch_settings` migration for upgrades from older fork releases.
@@ -132,9 +135,10 @@ local-only notice below the Wardrobe title. Reuse the skin import panel for
 custom cape files and URLs. Maintain the Minecraft catalog as public Mojang CDN
 texture references with verified checksums.
 
-Use the local wardrobe hook as a fallback when Minecraft has no server-supplied
-texture property. Preserve the full server property and native validation. In
-the Ornithe renderer, defer to Minecraft's non-default resolved skin and model.
+By default, use the local wardrobe hook as a fallback when Minecraft has no
+server-supplied texture property. Preserve the full server property and native
+validation. In Ornithe, favor Minecraft's non-default resolved skin and model
+unless Force skin is enabled for the launched offline profile.
 
 The local wardrobe stores its versioned manifest and UUID-named PNGs in each
 account's existing private local-skins folder. Read legacy skin.json/skin.png
@@ -143,8 +147,8 @@ Keep skin and cape selections independent, including cape-only launches, and
 save arm models in outfits. Deleted textures must not leave dangling outfit
 references. Reject unsupported manifest versions without overwriting them.
 Never derive file paths from display names or imported URLs. Bound PNG file and
-network reads and verify dimensions before decoding. Version 7 agent/bridge
-assets must coexist with versions 5 and 6 for running games. Preserve exact private
+network reads and verify dimensions before decoding. Version 8 agent/bridge
+assets must coexist with previous versions for running games. Preserve exact private
 skin, cape and profile HTTP exceptions and the shipped OneConfig head regression.
 Keep work on the separate PolyPlus cosmetics agent deferred until after Wardrobe acceptance.
 
@@ -267,3 +271,9 @@ link current and verify UI/download links against the projects' official sources
 Distinguish an offline player identity from playing without internet or accessing
 authenticated services. Do not invent installation steps or additional community
 endorsements. Keep upstream/fork attribution clear. Do not recreate README_LOCAL.md.
+
+## OneForAll Plus ecosystem planning
+
+The parent workspace AGENTS.md, DECISIONS.md and PLAN.md coordinate the proposed Plus integration. The owner has authorized research and planning. Existing launcher scope continues to govern implementation until a separate approval identifies the Plus milestone. Preserve the independent local wardrobe, Microsoft-only official Plus eligibility, existing game accounts and custom-provider authlib-injector behavior. Keep OneForAll service credentials and consent in their own provider scope.
+
+For an approved milestone, start with the existing custom account flow, bundle manager, oneclient_polyplus and Freya wardrobe. Hand off an exact upstream PolyPlus/PlusBridge pair, isolated account and cache behavior, bundle install/update/rollback evidence and wardrobe synchronization results. Keep internal handoffs and test notes out of release packages and public release notes.

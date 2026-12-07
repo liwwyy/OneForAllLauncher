@@ -1,10 +1,8 @@
-# Community recommended setup for offline/cracked players: OneClient with an offline account
+# Play the OneClient modpack with an offline account
 
-The community route recommended by me is to use a standalone
-launcher that supports both **offline accounts without a Microsoft sign-in** and
-**Modrinth modpacks**, then install the official [OneClient modpack](https://modrinth.com/modpack/oneclient-modpack) through it.
-This guide uses [Freesm Launcher](https://github.com/FreesmTeam/FreesmLauncher)
-as the example; another launcher with both capabilities can follow the same route.
+Use a standalone launcher that supports offline accounts and Modrinth modpacks
+to install Polyfrost’s official [OneClient modpack](https://modrinth.com/modpack/oneclient-modpack).
+The steps below use [Freesm Launcher](https://github.com/FreesmTeam/FreesmLauncher).
 
 An offline account is a local player name. It does not authenticate you with
 Microsoft, Mojang or Polyfrost. You need internet access for the initial game,
@@ -57,4 +55,4 @@ authenticated PolyPlus features such as cosmetics or P2P hosting still require
 the corresponding valid account/session. Authentication errors for those services
 do not mean that the local modpack installation failed.
 
-[Return to the README](../README.md#installation).
+[Return to the README](../README.md).

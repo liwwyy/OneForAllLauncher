@@ -1,3 +1,73 @@
+# Local OneForAllLauncher 2.14.1 checks
+
+## Force skin verification
+
+- The per-instance flag test passed in a disposable database, covering the
+  default, enabling, disabling and a second instance.
+- The headless 1.8.9 and 26.3 Authlib tests passed for selected-player skin
+  replacement, provider signatures, fallback to the server skin, and cape
+  preservation. The 26.3 test also covers elytra and restricted classloaders.
+- The Ornithe renderer fixture and standard offline matrix passed. The latter
+  covers 1.8.9, 1.20.1, 1.21.11 and 26.3, including Fabric loader isolation,
+  Secure Skins and the shipped OneConfig head reader.
+- Locally built x86_64 Linux and x64 Windows test packages in
+  `target/test-bundles` using the locked development profile. Verified the
+  AppImage's extracted executable build ID and code section against the Linux
+  build. Extracted the NSIS installer and verified the x64 payload matched the
+  Windows build byte-for-byte. Both package checksums matched. The test installer
+  uses a separate package name and requires the Microsoft Visual C++ x64 runtime.
+- The owner still needs to verify the toggle under Instance settings → Settings
+  → Game, including its absence for Microsoft accounts, and render each eligible
+  account in a game on a server that supplies a different skin. The test accounts
+  used by the Java fixtures never sign in or start Minecraft.
+
+## Earlier 2.14.1 checks
+
+Stable upstream `oneclient-2.14.1` is pinned to
+`7a5d7cf590b5d8a9ce46bfebe803238bd0c64001`. The fork merge parent is `aaa7cb52`.
+
+- `cargo +1.98.0 build --locked -p oneclient_app --bin oneforall_app -j 2`
+  produced the Linux x86_64 debug build at `target/debug/oneforall_app`. Its
+  dynamic libraries resolved.
+- The Auth, Common, DB and PolyPlus suites passed. The account regression
+  writes a replacement store in a disposable directory and verifies the
+  running launcher keeps the original provider and selection. The
+  provider-collision regression also passed after fixing an outdated test call
+  inherited from 2.14.0.
+- The shared-library integration test passed in temporary directories. It
+  reuses the stock instance and managed Java while keeping fork credentials and
+  settings in the private folder.
+- The offline previews use the upstream PNG decoder without the local
+  opacity conversion. Recheck the original skin in both previews during
+  owner testing. The classic-arm artifact also reproduces in stock OneLauncher.
+- All 10 Python distribution tests passed. Actionlint passed for the release
+  and nightly workflows. Verified ten anticipated package URLs and the
+  checksum URL against the local 2.14.1 release workflow. Published assets will
+  need a separate check.
+- The Ornithe renderer fixture, the signed Ely.by Authlib fallback under
+  normal and restricted loaders, and the offline skin/cape matrix for
+  Minecraft 1.8.9, 1.20.1, 1.21.11 and 26.3 passed. The matrix covered Fabric
+  classloaders, the Secure Skins rewrite and the shipped OneConfig PlayerHead
+  reader. These checks did not start Minecraft or render a UI.
+- Downloaded the stable 1.8.9 Ornithe and 26.3 Fabric HUD `.mrpack` indexes,
+  verified the archives against the bundle catalog SHA-1s, and verified the
+  linked PolyPlus 2.6.1 JARs against their Modrinth SHA-512s. Examined the
+  shipped classes with `javap` in temporary storage. Both JARs implement
+  ancestor-and-stock-path `auth.json` discovery and call the whole-file writer
+  from the saved-account switch. Their serialized account schema has only ID,
+  username, token fields, expiry and kind. Launcher-side reload is disabled,
+  but the bundled writer still has no verified isolation from either store.
+  [1.8.9 artifact](https://modrinth.com/mod/polyplus/version/qnnRSpJK) ·
+  [26.3 artifact](https://modrinth.com/mod/polyplus/version/xJRMA24z)
+
+Owner review still needs the instance account prompt, UI and in-game Wardrobe
+checks, and Windows installer behavior. Keep any in-game test of PolyPlus
+account switching in a disposable OS profile with separate configuration and
+game libraries. Release publication also needs a safe mod-side store boundary
+and CodeQL review for the published commit. No live account store was used.
+
+---
+
 # Local OneForAllLauncher 2.14.0 checks
 
 The local checkout merges stable OneClient 2.14.0 at

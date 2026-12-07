@@ -1,3 +1,11 @@
+## OneForAllLauncher 2.14.1 — upstream OneClient 2.14.1
+
+- Offer the last account used for an instance, including offline, Ely.by and custom accounts. In-game switches leave the running launcher's selection unchanged.
+- Add an optional **Force skin** toggle under instance Game settings for offline, Ely.by and custom accounts. It applies to your own client.
+- Retry incomplete bundle downloads, repair missing assets and damaged mod files before launch, and improve network detection when Cloudflare is unreachable.
+- Add Litematica schematic management and Wardrobe gift code redemption for eligible Microsoft accounts.
+- Keep the chosen Java vendor when replacing an affected Java 25 build, and use Vulkan for the launcher UI on Windows on ARM.
+
 ## OneForAllLauncher 2.14.0 — upstream OneClient 2.14.0
 
 - Update to OneClient 2.14.0, including Wardrobe cosmetic previews for supported accounts, chat emoji search, Linux system-theme detection, and fixes for Java selection and instance settings.
