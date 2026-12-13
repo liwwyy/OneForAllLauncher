@@ -2,6 +2,9 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum GameError {
+    #[error("{0}")]
+    OneForAllLaunch(&'static str),
+
     #[error("no client download exists for version {0}")]
     NoClientDownload(String),
 

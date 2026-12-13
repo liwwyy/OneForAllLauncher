@@ -63,6 +63,9 @@ pub async fn launch_cluster_with(
     bundle_budget: Option<Duration>,
 ) -> LauncherResult<LaunchedGame> {
     tracing::info!(cluster_id, search_for_java, "launching cluster");
+    if account.is_oneforall() {
+        super::oneforall::verify_authority(account)?;
+    }
 
     // Parallel clusters or not a cluster runs only once a second game would
     // share its directory and its slot in the process manager
@@ -530,6 +533,22 @@ async fn start(
         java.major,
     )?;
 
+    if account.is_oneforall() {
+        let arguments = super::oneforall::prepare(
+            &version.id,
+            cluster.mc_loader,
+            loader_version_id,
+            java.major,
+            &client_jar,
+            &classpaths,
+            &jvm_args,
+        )
+        .await?;
+        jvm_args.retain(|argument| !argument.starts_with("-Dpolyplus.apiUrl="));
+        jvm_args.splice(..0, arguments);
+        jvm_args.push(format!("-Doneforall.accountId={}", account.id));
+    }
+
     if let Some(appearance) = local_skin {
         let jar = appearance.jar;
         let slim = appearance.slim;
@@ -610,7 +629,11 @@ async fn start(
 
     apply_env(&mut command, &profile);
 
-    if let Some(token) = oneclient_polyplus::api::launch_token(account).await {
+    if account.is_oneforall() {
+        for key in ["POLYPLUS_TOKEN", "POLYPLUS_TOKEN_PROFILE", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"] {
+            command.env_remove(key);
+        }
+    } else if let Some(token) = oneclient_polyplus::api::launch_token(account).await {
         command
             .env("POLYPLUS_TOKEN", token)
             .env("POLYPLUS_TOKEN_PROFILE", account.id.to_string());

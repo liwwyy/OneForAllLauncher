@@ -397,7 +397,7 @@ pub(crate) async fn current_account(
         return Ok(None);
     }
 
-    let Some(account) = auth.default_account_for_launch().await? else {
+    let Some(account) = auth.default_microsoft_account_for_launch().await? else {
         return Ok(None);
     };
 

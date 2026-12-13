@@ -20,7 +20,7 @@ use crate::view::{
         },
         settings::{
             SettingsAccounts, SettingsApis, SettingsAppearance, SettingsChangelog,
-            SettingsDeveloper, SettingsJava, SettingsLanguage, SettingsLauncher, SettingsMinecraft,
+            SettingsDeveloper, SettingsJava, SettingsLanguage, SettingsLauncher, SettingsMinecraft, SettingsOneForAll,
             SettingsStorage, SettingsThemeEditor,
         },
     },
@@ -123,6 +123,8 @@ pub enum Route {
                 SettingsAccounts {},
                 #[route("/app/settings/launcher")]
                 SettingsLauncher {},
+                #[route("/app/settings/oneforall")]
+                SettingsOneForAll {},
                 #[route("/app/settings/java")]
                 SettingsJava {},
                 #[route("/app/settings/storage")]
@@ -184,6 +186,7 @@ impl Route {
             Route::SettingsThemeEditor { .. } => t("oneclient.routes.settings_theme_editor"),
             Route::SettingsMinecraft { .. } => t("oneclient.routes.settings_minecraft"),
             Route::SettingsAccounts { .. } => t("oneclient.routes.settings_accounts"),
+            Route::SettingsOneForAll { .. } => "OneForAll",
             Route::SettingsLauncher { .. } => t("oneclient.routes.settings_launcher"),
             Route::SettingsJava { .. } => t("oneclient.routes.settings_java"),
             Route::SettingsStorage { .. } => t("oneclient.routes.settings_storage"),

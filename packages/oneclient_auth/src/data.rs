@@ -9,6 +9,7 @@ pub enum AccountKind {
     Offline,
     Elyby,
     Custom,
+    OneForAll,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -61,12 +62,14 @@ impl MinecraftAccount {
         self.kind == AccountKind::Offline
     }
 
-    /// Public profile key; Ely.by skins use their own username namespace.
+    /// Profile key used by the launcher's skin previews.
     pub fn skin_profile_key(&self) -> String {
         if self.is_offline() {
             format!("offline:{}", self.id)
         } else if self.is_elyby() {
             format!("elyby:{}", self.username)
+        } else if self.is_oneforall() {
+            format!("oneforall:{}", self.id)
         } else if let Some(custom) = &self.custom {
             format!("custom:{}:{}", self.game_id(), custom.server.api_url)
         } else {
@@ -79,7 +82,11 @@ impl MinecraftAccount {
     }
 
     pub fn is_custom(&self) -> bool {
-        self.kind == AccountKind::Custom
+        matches!(self.kind, AccountKind::Custom | AccountKind::OneForAll)
+    }
+
+    pub fn is_oneforall(&self) -> bool {
+        self.kind == AccountKind::OneForAll
     }
 
     pub fn authlib_url(&self) -> Option<&str> {
@@ -93,7 +100,7 @@ impl MinecraftAccount {
     }
 
     pub fn needs_sign_in(&self) -> bool {
-        self.is_microsoft() && self.signed_out
+        (self.is_microsoft() || self.is_oneforall()) && self.signed_out
     }
 
     pub fn is_expired(&self) -> bool {

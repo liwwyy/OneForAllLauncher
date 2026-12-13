@@ -38,6 +38,8 @@ pub struct Outfit {
     pub name: String,
     pub skin: Option<Uuid>,
     pub cape: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cape_preset: Option<String>,
     pub favorite: bool,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,6 +117,11 @@ pub enum Action {
     },
     SaveOutfit {
         name: String,
+    },
+    CaptureOutfit {
+        name: String,
+        skin: Option<(Vec<u8>, bool)>,
+        cape_preset: Option<String>,
     },
     ApplyOutfit {
         id: Uuid,
@@ -365,13 +372,82 @@ fn prepare_import(bytes: Vec<u8>, kind: Kind, slim: bool) -> LauncherResult<(Vec
         .map_err(|_| invalid("Could not convert the legacy Minecraft skin."))?;
     Ok((png.into_inner(), false))
 }
+
+pub fn prepare_skin(bytes: Vec<u8>, slim: bool) -> LauncherResult<(Vec<u8>, bool)> {
+    prepare_import(bytes, Kind::Skin, slim)
+}
+
+fn save_outfit(
+    lib: &mut Library,
+    label: String,
+    skin: Option<Uuid>,
+    cape: Option<Uuid>,
+    cape_preset: Option<String>,
+) -> LauncherResult<()> {
+    if lib.outfits.len() as u64 >= LIMIT {
+        return Err(invalid("This local wardrobe already contains 256 outfits."));
+    }
+    let id = Uuid::new_v4();
+    lib.outfits.push(Outfit {
+        id,
+        number: next_number(&mut lib.last_number)?,
+        name: name(label)?,
+        skin,
+        cape,
+        cape_preset,
+        favorite: false,
+        slim: lib.textures.iter().any(|t| Some(t.id) == skin && t.slim),
+    });
+    lib.outfit = Some(id);
+    Ok(())
+}
+
+async fn capture_skin(
+    root: &Path,
+    lib: &mut Library,
+    bytes: Vec<u8>,
+    slim: bool,
+) -> LauncherResult<Uuid> {
+    let (bytes, slim) = prepare_skin(bytes, slim)?;
+    for texture in lib
+        .textures
+        .iter()
+        .filter(|t| t.kind == Kind::Skin && t.slim == slim)
+    {
+        if read_file(&selected_path(root, texture))
+            .await
+            .is_ok_and(|saved| saved == bytes)
+        {
+            return Ok(texture.id);
+        }
+    }
+    if lib.textures.iter().filter(|t| t.kind == Kind::Skin).count() as u64 >= LIMIT {
+        return Err(invalid(
+            "This local wardrobe already contains 256 textures.",
+        ));
+    }
+    let texture = Texture {
+        id: Uuid::new_v4(),
+        number: next_number(&mut lib.last_number)?,
+        name: "Current skin".into(),
+        kind: Kind::Skin,
+        slim,
+        favorite: false,
+        legacy: false,
+    };
+    polyio::write_atomic(selected_path(root, &texture), &bytes).await?;
+    let id = texture.id;
+    lib.textures.push(texture);
+    Ok(id)
+}
+
 pub async fn apply(
     account: &oneclient_auth::MinecraftAccount,
     action: Action,
 ) -> LauncherResult<()> {
-    if !account.is_offline() {
+    if !account.is_offline() && !account.is_oneforall() {
         return Err(invalid(
-            "The local wardrobe is only available for offline accounts.",
+            "The local wardrobe is unavailable for this account.",
         ));
     }
     apply_at(&directory(account.id)?, account.id, action).await
@@ -507,23 +583,22 @@ async fn apply_at(root: &Path, account: Uuid, action: Action) -> LauncherResult<
             // assets are harmless; never delete paths obtained from names/URLs.
         }
         Action::SaveOutfit { name: label } => {
+            let (skin, cape) = (lib.skin, lib.cape);
+            save_outfit(&mut lib, label, skin, cape, None)?;
+        }
+        Action::CaptureOutfit {
+            name: label,
+            skin,
+            cape_preset,
+        } => {
             if lib.outfits.len() as u64 >= LIMIT {
                 return Err(invalid("This local wardrobe already contains 256 outfits."));
             }
-            let id = Uuid::new_v4();
-            lib.outfits.push(Outfit {
-                id,
-                number: next_number(&mut lib.last_number)?,
-                name: name(label)?,
-                skin: lib.skin,
-                cape: lib.cape,
-                favorite: false,
-                slim: lib
-                    .textures
-                    .iter()
-                    .any(|t| Some(t.id) == lib.skin && t.slim),
-            });
-            lib.outfit = Some(id);
+            let skin = match skin {
+                Some((bytes, slim)) => Some(capture_skin(root, &mut lib, bytes, slim).await?),
+                None => None,
+            };
+            save_outfit(&mut lib, label, skin, None, cape_preset)?;
         }
         Action::ApplyOutfit { id } => {
             lib.outfit = Some(id);
@@ -689,6 +764,41 @@ mod tests {
         assert!(s.library.skin.is_none());
         assert!(s.library.cape.is_some());
         assert!(r.join("skin.json").exists(), "keep the legacy files intact");
+    }
+    #[tokio::test]
+    async fn captured_drasl_outfits_keep_approved_cape_ids_and_share_saved_skin_bytes() {
+        let root = root();
+        let id = Uuid::new_v4();
+        for (label, cape) in [
+            ("First look", Some("approved-test-cape")),
+            ("Second look", None),
+        ] {
+            apply_at(
+                root.path(),
+                id,
+                Action::CaptureOutfit {
+                    name: label.into(),
+                    skin: Some((png(Kind::Skin), true)),
+                    cape_preset: cape.map(str::to_owned),
+                },
+            )
+            .await
+            .unwrap();
+        }
+        let snapshot = snapshot_at(root.path(), id).await.unwrap();
+        assert_eq!(snapshot.library.textures.len(), 1);
+        let first = &snapshot.library.outfits[0];
+        let second = &snapshot.library.outfits[1];
+        assert!(first.slim && second.slim);
+        assert_eq!(first.cape_preset.as_deref(), Some("approved-test-cape"));
+        assert_eq!(second.cape_preset, None);
+        assert_eq!(first.skin, second.skin);
+        assert_eq!(
+            snapshot.image(first.skin).unwrap().as_ref(),
+            png(Kind::Skin)
+        );
+        assert!(snapshot.library.cape.is_none());
+        assert!(snapshot.library.skin.is_none());
     }
     #[tokio::test]
     async fn outfits_restore_models_and_deleting_a_texture_clears_only_its_references() {

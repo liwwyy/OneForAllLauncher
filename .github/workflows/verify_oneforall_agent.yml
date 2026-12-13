@@ -1,0 +1,47 @@
+name: Verify bundled OneForAll EOS agent
+
+on:
+  workflow_call:
+    outputs:
+      file:
+        value: ${{ jobs.verify-agent.outputs.file }}
+      sha256:
+        value: ${{ jobs.verify-agent.outputs.sha256 }}
+
+jobs:
+  verify-agent:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      attestations: read
+    outputs:
+      file: ${{ steps.verify.outputs.file }}
+      sha256: ${{ steps.verify.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install Minisign
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends minisign
+
+      - name: Verify the signed and attested EOS prerelease
+        id: verify
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jar="$(.github/scripts/prepare-eos-agent.sh "$RUNNER_TEMP/oneforall-agent")"
+          file="$(basename "$jar")"
+          sha256="$(sha256sum "$jar" | cut -d' ' -f1)"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Pass verified agent to platform builds
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: verified-oneforall-eos-agent
+          path: ${{ runner.temp }}/oneforall-agent/${{ steps.verify.outputs.file }}
+          if-no-files-found: error
+          retention-days: 1

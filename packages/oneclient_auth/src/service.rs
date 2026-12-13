@@ -249,11 +249,7 @@ impl AuthService {
         if let Err(error) = &result {
             tracing::warn!(%error, "Ely.by sign-in failed");
         }
-        self.store
-            .lock()
-            .await
-            .commit_account(result?)
-            .await
+        self.store.lock().await.commit_account(result?).await
     }
 
     #[tracing::instrument(skip(self), fields(username = %username))]
@@ -307,11 +303,36 @@ impl AuthService {
         profile: Uuid,
         cancel: CancellationToken,
     ) -> AuthResult<MinecraftAccount> {
-        let account = tokio::select! {
+        self.finish_yggdrasil_login(response, profile, cancel, false)
+            .await
+    }
+
+    pub async fn finish_oneforall_login(
+        &self,
+        response: crate::custom::CustomLoginResponse,
+        profile: Uuid,
+        cancel: CancellationToken,
+    ) -> AuthResult<MinecraftAccount> {
+        response.server.verify_oneforall()?;
+        self.finish_yggdrasil_login(response, profile, cancel, true)
+            .await
+    }
+
+    async fn finish_yggdrasil_login(
+        &self,
+        response: crate::custom::CustomLoginResponse,
+        profile: Uuid,
+        cancel: CancellationToken,
+        oneforall: bool,
+    ) -> AuthResult<MinecraftAccount> {
+        let mut account = tokio::select! {
             biased;
             () = cancel.cancelled() => return Err(AuthError::LoginCancelled),
             result = crate::custom::select_profile(response, profile) => result?,
         };
+        if oneforall {
+            account.kind = crate::AccountKind::OneForAll;
+        }
         let mut store = self.store.lock().await;
         if cancel.is_cancelled() {
             return Err(AuthError::LoginCancelled);
@@ -385,16 +406,24 @@ impl AuthService {
             .ok_or(AuthError::AccountNotFound(id))
     }
 
+    fn check_saved_session(account: &MinecraftAccount) -> AuthResult<()> {
+        if account.needs_sign_in() && account.refresh_token.is_empty() {
+            let username = account.username.clone();
+            return Err(if account.is_oneforall() {
+                AuthError::OneForAllSessionExpired { username }
+            } else {
+                AuthError::SessionExpired { username }
+            });
+        }
+        Ok(())
+    }
+
     /// The store lock is never held across the Microsoft handshake only around
     /// the reads and the final write
     #[tracing::instrument(level = "debug", skip(self), fields(%id))]
     async fn renew_token(&self, id: Uuid, force: bool) -> AuthResult<MinecraftAccount> {
         let existing = self.account_snapshot(id).await?;
-        if existing.needs_sign_in() && existing.refresh_token.is_empty() {
-            return Err(AuthError::SessionExpired {
-                username: existing.username,
-            });
-        }
+        Self::check_saved_session(&existing)?;
         if existing.is_offline()
             || (!force
                 && !existing.needs_sign_in()
@@ -409,11 +438,7 @@ impl AuthService {
 
         // Re-read under the guard whoever held it may have just refreshed
         let existing = self.account_snapshot(id).await?;
-        if existing.needs_sign_in() && existing.refresh_token.is_empty() {
-            return Err(AuthError::SessionExpired {
-                username: existing.username,
-            });
-        }
+        Self::check_saved_session(&existing)?;
         if existing.is_offline()
             || (!force
                 && !existing.needs_sign_in()
@@ -455,6 +480,14 @@ impl AuthService {
                     username: existing.username,
                 })
             }
+            Err(AuthError::Custom(crate::custom::CustomAuthError::Rejected(401 | 403)))
+                if existing.is_oneforall() =>
+            {
+                self.store.lock().await.mark_signed_out(id).await?;
+                Err(AuthError::OneForAllSessionExpired {
+                    username: existing.username,
+                })
+            }
             Err(err) => {
                 if store::is_transient_auth_error(&err) {
                     tracing::warn!("keeping existing token after transient renewal failure: {err}");
@@ -481,7 +514,9 @@ impl AuthService {
         for id in ids {
             match self.renew_token(id, true).await {
                 Ok(account) => refreshed.push(account),
-                Err(AuthError::SessionExpired { .. }) => {}
+                Err(
+                    AuthError::SessionExpired { .. } | AuthError::OneForAllSessionExpired { .. },
+                ) => {}
                 Err(err) => return Err(err),
             }
         }
@@ -539,6 +574,22 @@ impl AuthService {
             return Ok(None);
         };
         Ok(Some(self.account_for_launch(id).await?))
+    }
+
+    /// Official launcher services accept only Microsoft accounts. Check the
+    /// stored provider before renewing an account, since renewal can revoke a
+    /// Drasl session already in use by Minecraft.
+    pub async fn default_microsoft_account_for_launch(
+        &self,
+    ) -> AuthResult<Option<MinecraftAccount>> {
+        let Some(account) = self
+            .default_account()
+            .await?
+            .filter(MinecraftAccount::is_microsoft)
+        else {
+            return Ok(None);
+        };
+        Ok(Some(self.account_for_launch(account.id).await?))
     }
 }
 
@@ -717,6 +768,30 @@ mod tests {
         assert_eq!(account.id, id);
         assert!(account.needs_sign_in());
         assert!(account.access_token.is_empty());
+    }
+
+    #[tokio::test]
+    async fn official_services_skip_drasl_accounts_before_refresh() {
+        let (events, _rx) = EventBus::channel();
+        let service = service(events);
+        for kind in [crate::data::AccountKind::Custom, crate::data::AccountKind::OneForAll] {
+            let mut account = crate::offline::offline_account("OneForAllTester".to_owned());
+            account.kind = kind;
+            {
+                let mut store = service.store.lock().await;
+                store.default_user = Some(account.id);
+                store.users.insert(account.id, account);
+            }
+            // The fixture has no auth server. Attempting a custom refresh would
+            // cause an error, while the official service should return no account.
+            assert!(
+                service
+                    .default_microsoft_account_for_launch()
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+        }
     }
 
     #[tokio::test]

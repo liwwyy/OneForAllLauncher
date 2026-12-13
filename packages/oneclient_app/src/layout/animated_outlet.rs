@@ -26,6 +26,7 @@ fn is_sidebar_route(route: &Route) -> bool {
             | Route::SettingsMinecraft {}
             | Route::SettingsAccounts {}
             | Route::SettingsLauncher {}
+            | Route::SettingsOneForAll {}
             | Route::SettingsJava {}
             | Route::SettingsStorage {}
             | Route::SettingsApis {}

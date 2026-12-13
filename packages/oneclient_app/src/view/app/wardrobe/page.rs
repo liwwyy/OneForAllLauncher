@@ -7,6 +7,7 @@ use freya::animation::*;
 use freya::prelude::*;
 use freya::query::{MutationStateData, QueryCapability, UseQuery};
 use oneclient_core::local_skin::library::{Kind, Snapshot};
+use oneclient_core::oneforall_appearance::Appearance;
 use oneclient_mc::{MojangCape, MojangFullPlayerProfile};
 use oneclient_polyplus::api::{
     self, BodySlot, BundleInfo, CosmeticGroup, CosmeticType, CosmeticVariant, EmoteInfo, GroupKey,
@@ -28,9 +29,10 @@ use crate::components::{
     centered_spinner,
 };
 use crate::hooks::wardrobe::{
-    CosmeticBundleKeys as BundleKeys, MojangLookQuery, OutfitsQuery, PlusCosmeticsQuery,
-    SkinsQuery, StoreData, StoreQuery, UseWardrobeAction, WardrobeAction, active_cape, active_skin,
-    invalidate_wardrobe_queries, local, plus_message, use_mojang_look, use_outfits, use_plus_cosmetics,
+    CosmeticBundleKeys as BundleKeys, DraslLookQuery, MojangLookQuery, OutfitsQuery,
+    PlusCosmeticsQuery, SkinsQuery, StoreData, StoreQuery, UseWardrobeAction, WardrobeAction,
+    active_cape, active_skin, invalidate_drasl_wardrobe, invalidate_wardrobe_queries, local,
+    plus_message, use_drasl_look, use_mojang_look, use_outfits, use_plus_cosmetics,
     use_saved_colors, use_skin_library, use_store, use_store_suggestions, use_wardrobe_action,
 };
 use crate::hooks::{
@@ -177,7 +179,9 @@ pub(super) fn cart_key(variant: i32) -> String {
 pub(super) struct WardrobeData {
     pub account: Uuid,
     pub offline: bool,
+    pub oneforall: bool,
     pub local: Option<Snapshot>,
+    pub appearance: Option<Appearance>,
     pub uuid: String,
     pub look: Option<MojangFullPlayerProfile>,
     pub look_error: Option<String>,
@@ -424,11 +428,13 @@ impl WardrobeData {
 
     pub fn is_custom_cape(&self, cape: &MojangCape) -> bool {
         // Local imports have saved bytes and no remote texture URL.
-        self.offline && cape.url.is_empty()
+        self.offline && !self.oneforall && cape.url.is_empty()
     }
 
     pub fn cape_label(&self, cape: &MojangCape) -> &'static str {
-        if self.is_custom_cape(cape) {
+        if self.oneforall {
+            "OneForAll cape"
+        } else if self.is_custom_cape(cape) {
             t("fork.wardrobe.custom_cape")
         } else {
             t("oneclient.wardrobe.minecraft_cape")
@@ -436,6 +442,17 @@ impl WardrobeData {
     }
 
     pub fn cape_preview(&self, cape: &MojangCape) -> Option<CapeSource> {
+        if self.oneforall {
+            if cape.state == "ACTIVE"
+                && let Some(bytes) = self.appearance.as_ref().and_then(|look| look.cape.clone())
+            {
+                return Some(CapeSource::Local(bytes));
+            }
+            return Some(CapeSource::Drasl {
+                account: self.account,
+                preset: cape.id.clone(),
+            });
+        }
         self.local
             .as_ref()
             .and_then(|snapshot| snapshot.image(Uuid::parse_str(&cape.id).ok()))
@@ -453,6 +470,10 @@ impl WardrobeData {
     }
 
     pub fn active_local_skin_preview(&self) -> Option<(SkinTexture, bool)> {
+        if self.oneforall {
+            let (bytes, slim) = self.appearance.as_ref()?.skin.as_ref()?;
+            return Some((SkinTexture::Local(bytes.clone()), *slim));
+        }
         let snapshot = self.local.as_ref()?;
         Some((
             SkinTexture::Local(snapshot.image(snapshot.library.skin)?),
@@ -461,6 +482,14 @@ impl WardrobeData {
     }
 
     pub fn current_cape(&self) -> Option<CapeSource> {
+        if self.oneforall {
+            return self
+                .appearance
+                .as_ref()?
+                .cape
+                .clone()
+                .map(CapeSource::Local);
+        }
         let plus_cape = self
             .plus
             .as_ref()
@@ -477,6 +506,13 @@ impl WardrobeData {
     }
 
     pub fn current_skin_hash(&self) -> Option<String> {
+        if self.oneforall {
+            return self
+                .look
+                .as_ref()
+                .and_then(active_skin)
+                .map(|skin| skin.id.clone());
+        }
         if let Some(snapshot) = &self.local {
             return snapshot.library.skin.map(|id| id.to_string());
         }
@@ -1013,11 +1049,16 @@ impl Component for Wardrobe {
         let account = try_default_account(&current);
 
         let body = match account {
-            Some(account) if account.is_microsoft() || account.is_offline() => WardrobeBody {
-                account: account.id,
-                offline: account.is_offline(),
+            Some(account)
+                if account.is_microsoft() || account.is_offline() || account.is_oneforall() =>
+            {
+                WardrobeBody {
+                    account: account.id,
+                    offline: account.is_offline() || account.is_oneforall(),
+                    oneforall: account.is_oneforall(),
+                }
+                .into_element()
             }
-            .into_element(),
             Some(account) if account.is_elyby() => rect()
                 .width(Size::fill())
                 .height(Size::px(240.))
@@ -1092,6 +1133,7 @@ impl Shared {
 #[derive(Clone, Copy)]
 struct WardrobeQueries {
     look: UseQuery<MojangLookQuery>,
+    drasl_look: UseQuery<DraslLookQuery>,
     plus: UseQuery<PlusCosmeticsQuery>,
     outfits: UseQuery<OutfitsQuery>,
     skins: UseQuery<SkinsQuery>,
@@ -1107,6 +1149,7 @@ fn settled_error<Q: QueryCapability<Err = String>>(query: &UseQuery<Q>) -> Optio
 impl WardrobeQueries {
     fn error(&self) -> Option<String> {
         settled_error(&self.look)
+            .or_else(|| settled_error(&self.drasl_look))
             .or_else(|| settled_error(&self.plus))
             .or_else(|| settled_error(&self.outfits))
             .or_else(|| settled_error(&self.skins))
@@ -1118,6 +1161,7 @@ impl WardrobeQueries {
 struct WardrobeBody {
     account: Uuid,
     offline: bool,
+    oneforall: bool,
 }
 
 impl WardrobeBody {
@@ -1125,6 +1169,7 @@ impl WardrobeBody {
         let mut hasher = DefaultHasher::new();
         self.account.hash(&mut hasher);
         self.offline.hash(&mut hasher);
+        self.oneforall.hash(&mut hasher);
         hasher.finish()
     }
 }
@@ -1135,6 +1180,7 @@ impl Component for WardrobeBody {
         let offline = self.offline;
         let online_account = (!offline).then_some(account);
         let look_query = use_mojang_look(online_account);
+        let drasl_query = use_drasl_look(self.oneforall.then_some(account));
         let plus_query = use_plus_cosmetics(online_account);
         let colors_query = use_saved_colors(online_account);
         let outfits_query = use_outfits(online_account);
@@ -1173,7 +1219,12 @@ impl Component for WardrobeBody {
 
         let local = settled_or_loading(&local_query);
         let local_error = query_error(&local_query);
-        let look = if offline {
+        let appearance = settled_or_loading(&drasl_query);
+        let look = if self.oneforall {
+            appearance
+                .as_ref()
+                .map(|look| local::drasl_look(account, look, local.as_ref()))
+        } else if offline {
             local
                 .as_ref()
                 .map(|snapshot| local::look(account, snapshot))
@@ -1190,6 +1241,7 @@ impl Component for WardrobeBody {
         let data = WardrobeData {
             account,
             offline,
+            oneforall: self.oneforall,
             uuid: if offline {
                 format!("offline:{account}")
             } else {
@@ -1200,7 +1252,9 @@ impl Component for WardrobeBody {
                 .and_then(active_skin)
                 .is_some_and(|skin| skin.variant == oneclient_mc::SkinVariant::Slim),
             look,
-            look_error: if offline {
+            look_error: if self.oneforall {
+                query_error(&drasl_query)
+            } else if offline {
                 local_error.clone()
             } else {
                 query_error(&look_query)
@@ -1210,7 +1264,11 @@ impl Component for WardrobeBody {
             plus_error: query_error(&plus_query),
             colors: settled_or_loading(&colors_query),
             colors_error: query_error(&colors_query),
-            outfits: if offline {
+            outfits: if self.oneforall {
+                local
+                    .as_ref()
+                    .map(|snapshot| local::drasl_outfits(snapshot, appearance.as_ref()))
+            } else if offline {
                 local.as_ref().map(local::outfits)
             } else {
                 settled_or_loading(&outfits_query)
@@ -1231,6 +1289,7 @@ impl Component for WardrobeBody {
                 query_error(&skins_query)
             },
             local,
+            appearance,
             store: settled_or_loading(&store_query),
             store_error: query_error(&store_query),
             busy: mutation_is_running(&action),
@@ -1263,7 +1322,7 @@ impl Component for WardrobeBody {
         });
 
         let loading = if offline {
-            query_is_loading(&local_query)
+            query_is_loading(&local_query) || (self.oneforall && query_is_loading(&drasl_query))
         } else {
             query_is_loading(&look_query)
                 || query_is_loading(&plus_query)
@@ -1379,6 +1438,7 @@ impl Component for WardrobeBody {
             refreshing,
             queries: WardrobeQueries {
                 look: look_query,
+                drasl_look: drasl_query,
                 plus: plus_query,
                 outfits: outfits_query,
                 skins: skins_query,
@@ -1408,7 +1468,7 @@ impl Component for WardrobeBody {
             .font_size(text_size(24.))
             .font_weight(FontWeight::SEMI_BOLD)
             .color(colors::fg_primary());
-        let title = if offline {
+        let title = if offline && !self.oneforall {
             rect()
                 .vertical()
                 .width(Size::flex(1.0))
@@ -1951,9 +2011,13 @@ impl Header {
         let mut adding_texture = shared.adding_texture;
         let mut show_cart = shared.show_cart;
         let store_enabled = data.plus_available();
+        let drasl_account = data.oneforall.then_some(data.account);
         let history = *show_history.read() && store_enabled;
         let sections: Vec<(Section, &str, IconType)> = if data.offline {
             let mut tabs = section_tabs().to_vec();
+            if data.oneforall {
+                tabs.retain(|(section, _, _)| *section != Section::Cosmetics);
+            }
             tabs.push((
                 Section::Capes,
                 t("fork.wardrobe.capes_tab"),
@@ -2062,7 +2126,11 @@ impl Header {
                         refreshing.set(true);
                         status.set(Some(t("oneclient.wardrobe.refresh.running").into()));
                         spawn(async move {
-                            invalidate_wardrobe_queries().await;
+                            if let Some(account) = drasl_account {
+                                invalidate_drasl_wardrobe(account, true).await;
+                            } else {
+                                invalidate_wardrobe_queries().await;
+                            }
                             let Some(mut refreshing) = refreshing.try_write() else {
                                 return;
                             };
@@ -2623,14 +2691,20 @@ fn cape_groups(ctx: &GridCtx) -> Vec<Block> {
         return Vec::new();
     }
 
-    let mut out = if data.offline {
+    let mut out = if data.offline && !data.oneforall {
         custom_capes(ctx)
     } else {
         Vec::new()
     };
     out.push(Block::heading(
-        t("oneclient.wardrobe.capes.minecraft.title"),
-        if data.offline {
+        if data.oneforall {
+            "OneForAll capes"
+        } else {
+            t("oneclient.wardrobe.capes.minecraft.title")
+        },
+        if data.oneforall {
+            "Choose a cape approved by your OneForAll account server."
+        } else if data.offline {
             t("fork.wardrobe.capes_description")
         } else {
             t("oneclient.wardrobe.capes.minecraft.description")
@@ -2645,7 +2719,11 @@ fn cape_groups(ctx: &GridCtx) -> Vec<Block> {
         (Some(look), _) => {
             let capes = mojang_matches.unwrap_or_default();
             if look.capes.is_empty() {
-                out.push(Block::notice(t("oneclient.wardrobe.capes.minecraft.empty")));
+                out.push(Block::notice(if data.oneforall {
+                    "Your OneForAll account server has no approved capes."
+                } else {
+                    t("oneclient.wardrobe.capes.minecraft.empty")
+                }));
             } else if capes.is_empty() {
                 out.push(Block::notice(t(
                     "oneclient.wardrobe.capes.minecraft.no_match",

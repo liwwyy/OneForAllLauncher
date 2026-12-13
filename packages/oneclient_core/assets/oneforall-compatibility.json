@@ -1,0 +1,109 @@
+[
+  {
+    "minecraft": "1.8.9",
+    "loader": "ornithe",
+    "minimumJava": 25,
+    "realmsClass": "com/mojang/realmsclient/client/RealmsClient.class",
+    "realmsSha256": "b4c77d5f7f29933bb7bd3757ed87818777a68efba3fae5d3b7af6ab867b23ac2",
+    "realmsRuntimeSha256": "bc0eeace7a62f7c7af5a8e87ea85c3273a5b8caf104e1a4a949055cea100fce5",
+    "realmsLibrary": "com/mojang/realms/1.7.59/realms-1.7.59.jar",
+    "realmsExecuteWithUpload": false,
+    "realmsLegacyException": true
+  },
+  {
+    "minecraft": "1.21.1",
+    "loader": "fabric",
+    "minimumJava": 21,
+    "realmsClass": "fby.class",
+    "realmsSha256": "ada1afd8258a849119f7e805309bd5a98f1e6a304ccce54ed130d21ac15faf34",
+    "realmsRuntimeSha256": "981e439dde257545020eb00773d5a058e474a9b2b77d540da05925505005df63"
+  },
+  {
+    "minecraft": "1.21.4",
+    "loader": "fabric",
+    "minimumJava": 21,
+    "realmsClass": "fgl.class",
+    "realmsSha256": "bd84855027364471809481433d98f862d73483500a705bd00f64482a9c24f9f8",
+    "realmsRuntimeSha256": "4b89b4a7c22c9a6764943946dde1816ac4a65d6bcaa4890a1cb0b9e63424e3a3"
+  },
+  {
+    "minecraft": "1.21.5",
+    "loader": "fabric",
+    "minimumJava": 21,
+    "realmsClass": "flq.class",
+    "realmsSha256": "9f0532b0b38b6a511af3e58d614f4f1d76f3cb6ccef53ddce8a3ac10cee8c7e9",
+    "realmsRuntimeSha256": "53d595f26f54517eb5a0c80d3089d0874c211043d072e6b1493a9937dc9912cd"
+  },
+  {
+    "minecraft": "1.21.8",
+    "loader": "fabric",
+    "minimumJava": 21,
+    "realmsClass": "foq.class",
+    "realmsSha256": "b51ec43ea3df6c76dfc33f745845569868d020118ac40d8986ed5823ac03657f",
+    "realmsRuntimeSha256": "e9ae6d907f76fe503643ee7333b761a9256db61bd2174af11d3c31adc8e0fb41"
+  },
+  {
+    "minecraft": "1.21.10",
+    "loader": "fabric",
+    "minimumJava": 21,
+    "realmsClass": "fun.class",
+    "realmsSha256": "3587757887e3646c94cd398288da8afa1f8a9aa2cff1eb66119f4d441abaf689",
+    "realmsRuntimeSha256": "15720e3d4f66e0367d7b16a0d5241131ca5883fa519b334264cb19d79fccfd1c"
+  },
+  {
+    "minecraft": "1.21.11",
+    "loader": "fabric",
+    "minimumJava": 21,
+    "realmsClass": "fzz.class",
+    "realmsSha256": "ac621c4396fca07e5e45689a3f1b4760e0a9b2b918dc73529ac31a062988b16d",
+    "realmsRuntimeSha256": "eab5c9dd8b841f6a8783815fb828f6297e9e011bed6860143987567b439c5f5d"
+  },
+  {
+    "minecraft": "26.1",
+    "loader": "fabric",
+    "minimumJava": 25,
+    "realmsClass": "com/mojang/realmsclient/client/RealmsClient.class",
+    "realmsSha256": "89af1b1311cf401ae07c82eda72f2c82b04dcf426643160de4d6701c74bfcc9a",
+    "realmsExecuteWithUpload": false
+  },
+  {
+    "minecraft": "26.1.1",
+    "loader": "fabric",
+    "minimumJava": 25,
+    "realmsClass": "com/mojang/realmsclient/client/RealmsClient.class",
+    "realmsSha256": "89af1b1311cf401ae07c82eda72f2c82b04dcf426643160de4d6701c74bfcc9a",
+    "realmsExecuteWithUpload": false
+  },
+  {
+    "minecraft": "26.1.2",
+    "loader": "fabric",
+    "minimumJava": 25,
+    "realmsClass": "com/mojang/realmsclient/client/RealmsClient.class",
+    "realmsSha256": "89af1b1311cf401ae07c82eda72f2c82b04dcf426643160de4d6701c74bfcc9a",
+    "realmsExecuteWithUpload": false
+  },
+  {
+    "minecraft": "26.2",
+    "loader": "fabric",
+    "minimumJava": 25,
+    "realmsClass": "com/mojang/realmsclient/client/RealmsClient.class",
+    "realmsSha256": "9ddc5ac528521f2e214d98f2a4fe5c150dced734ce94f00072206982e6312ddd",
+    "realmsExecuteWithUpload": false
+  },
+  {
+    "minecraft": "26.3",
+    "loader": "fabric",
+    "minimumJava": 25,
+    "realmsClass": "com/mojang/realmsclient/client/RealmsClient.class",
+    "realmsSha256": "c8379d4c2a862144cd237ad9e0d1bb5a7c2ace8888f51a385c5bc823b41bbffa",
+    "realmsExecuteWithUpload": false
+  },
+  {
+    "minecraft": "26.4",
+    "loader": "fabric",
+    "minimumJava": 25,
+    "realmsClass": "com/mojang/realmsclient/client/RealmsClient.class",
+    "realmsSha256": "a8cdc79b70244d2d862e950ae1be0033ab08cef12d7516f5cabd9293923ae27b",
+    "realmsExecuteWithUpload": true
+  }
+]

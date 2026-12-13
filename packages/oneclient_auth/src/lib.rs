@@ -32,5 +32,6 @@ pub use store::CredentialsStore;
 
 pub use custom::{
     CustomAccountData, CustomAuthError, CustomLoginResponse, CustomProfile, CustomServer,
-    custom_auth_paths_on_server_change, discover_custom_server,
+    OneForAllDevice, begin_oneforall_device, custom_auth_paths_on_server_change,
+    discover_custom_server, login_oneforall_with_token, poll_oneforall_device,
 };

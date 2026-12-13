@@ -23,6 +23,7 @@ env:
 
 jobs:
   prepare:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -54,8 +55,16 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
-  build:
+  verify-agent:
     needs: prepare
+    if: needs.prepare.outputs.should_release == 'true'
+    permissions:
+      contents: read
+      attestations: read
+    uses: ./.github/workflows/verify_oneforall_agent.yml
+
+  build:
+    needs: [prepare, verify-agent]
     if: needs.prepare.outputs.should_release == 'true'
     timeout-minutes: 120
     permissions:
@@ -171,6 +180,30 @@ jobs:
           New-Item -ItemType Junction -Force -Path "$env:ProgramFiles\Microsoft Visual Studio\2022\BuildTools" -Target $vs -ErrorAction Stop
           "LLVM_HOME=$env:ProgramFiles\LLVM" >> $env:GITHUB_ENV
           "$env:ProgramFiles\LLVM\bin" >> $env:GITHUB_PATH
+
+      - name: Retrieve verified EOS agent
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: verified-oneforall-eos-agent
+          path: ${{ runner.temp }}/oneforall-agent
+
+      - name: Configure agent embedding
+        env:
+          AGENT_FILE: ${{ needs.verify-agent.outputs.file }}
+          AGENT_SHA256: ${{ needs.verify-agent.outputs.sha256 }}
+        shell: bash
+        run: |
+          python - <<'PYCODE'
+          import hashlib
+          import os
+          from pathlib import Path
+
+          jar = Path(os.environ["RUNNER_TEMP"]) / "oneforall-agent" / os.environ["AGENT_FILE"]
+          if hashlib.sha256(jar.read_bytes()).hexdigest() != os.environ["AGENT_SHA256"]:
+              raise SystemExit("verified EOS agent artifact was changed")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              print(f"ONEFORALL_BUNDLED_EOS_JAR={jar.resolve()}", file=env)
+          PYCODE
 
       - name: Build release binary
         shell: bash

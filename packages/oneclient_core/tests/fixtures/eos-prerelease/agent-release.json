@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 2,
+  "version": "0.3.0-beta.1",
+  "file": "oneforall-eos-agent-0.3.0-beta.1.jar",
+  "size": 22,
+  "sha256": "0ffabe9105f4964b9d70d54d4f0e1c8572e8c2aa08230765319a8ad5b494939a",
+  "sha512": "9ebf4195d44fdbf5ac1967e23be01527c427a57b169601098bea3350d9d8007d9733d1360ddaa5a972f84d3e0525106c214ac2265f742e62db26f22d1bb6246d",
+  "realmsGuard": true,
+  "minecraft": "26.4",
+  "fabricLoaderMinimum": "0.20.1"
+}

@@ -4,6 +4,7 @@ use oneclient_core::local_skin::{
     catalog,
     library::{self, Action, Kind, Snapshot},
 };
+use oneclient_core::oneforall_appearance::{self, Appearance, Change};
 use oneclient_mc::{MojangCape, MojangFullPlayerProfile, MojangSkin, SkinVariant};
 use oneclient_polyplus::api::{OutfitInfo, OutfitList, SkinInfo, SkinList, SkinModel};
 use uuid::Uuid;
@@ -88,6 +89,100 @@ pub fn skins(snapshot: &Snapshot) -> SkinList {
     }
 }
 
+const CURRENT_DRASL_SKIN: &str = "oneforall-current-skin";
+
+pub fn drasl_skin_id(appearance: &Appearance, snapshot: Option<&Snapshot>) -> Option<Uuid> {
+    let (png, slim) = appearance.skin.as_ref()?;
+    let snapshot = snapshot?;
+    let matching = snapshot
+        .library
+        .textures
+        .iter()
+        .find(|texture| {
+            texture.kind == Kind::Skin
+                && texture.slim == *slim
+                && snapshot.image(Some(texture.id)).as_ref() == Some(png)
+        })
+        .or_else(|| {
+            snapshot.library.textures.iter().find(|texture| {
+                texture.kind == Kind::Skin && snapshot.image(Some(texture.id)).as_ref() == Some(png)
+            })
+        });
+    matching.map(|texture| texture.id)
+}
+
+pub fn drasl_look(
+    account: Uuid,
+    appearance: &Appearance,
+    snapshot: Option<&Snapshot>,
+) -> MojangFullPlayerProfile {
+    let skins = if appearance.has_skin {
+        let id = drasl_skin_id(appearance, snapshot)
+            .map(|id| id.to_string())
+            .unwrap_or_else(|| CURRENT_DRASL_SKIN.into());
+        vec![MojangSkin {
+            id: id.clone(),
+            url: id,
+            state: "ACTIVE".into(),
+            variant: if appearance.slim {
+                SkinVariant::Slim
+            } else {
+                SkinVariant::Classic
+            },
+        }]
+    } else {
+        Vec::new()
+    };
+    let capes = appearance
+        .capes
+        .iter()
+        .flat_map(|catalog| {
+            catalog.presets.iter().map(|preset| MojangCape {
+                id: preset.id.clone(),
+                alias: preset.name.clone(),
+                state: if catalog.active.as_ref() == Some(&preset.id) {
+                    "ACTIVE"
+                } else {
+                    "INACTIVE"
+                }
+                .into(),
+                url: String::new(),
+            })
+        })
+        .collect();
+    MojangFullPlayerProfile {
+        id: account.to_string(),
+        username: String::new(),
+        skins,
+        capes,
+    }
+}
+
+pub fn drasl_outfits(snapshot: &Snapshot, appearance: Option<&Appearance>) -> OutfitList {
+    let mut outfits = outfits(snapshot);
+    outfits.active_outfit_id = appearance.and_then(|look| {
+        let skin = drasl_skin_id(look, Some(snapshot));
+        let cape = look
+            .capes
+            .as_ref()
+            .and_then(|presets| presets.active.as_deref());
+        if (look.has_skin && skin.is_none()) || (look.has_cape && cape.is_none()) {
+            return None;
+        }
+        snapshot
+            .library
+            .outfits
+            .iter()
+            .find(|outfit| {
+                outfit.skin == skin
+                    && outfit.cape_preset.as_deref() == cape
+                    && (skin.is_none() || outfit.slim == look.slim)
+            })
+            .map(|outfit| outfit.number)
+    });
+    outfits
+}
+
 pub fn outfits(snapshot: &Snapshot) -> OutfitList {
     let lib = &snapshot.library;
     OutfitList {
@@ -109,7 +204,10 @@ pub fn outfits(snapshot: &Snapshot) -> OutfitList {
                     .iter()
                     .find(|s| Some(s.id) == o.skin)
                     .map(|s| s.number),
-                mojang_cape_id: o.cape.map(|id| id.to_string()),
+                mojang_cape_id: o
+                    .cape_preset
+                    .clone()
+                    .or_else(|| o.cape.map(|id| id.to_string())),
                 particle_color: None,
                 blank: false,
                 equipped: Default::default(),
@@ -161,6 +259,75 @@ pub(super) async fn run(
     let state = crate::launcher::state().map_err(|err| err.to_string())?;
     let requester = &state.services.requester;
     let account_id = account.id;
+    if account.is_oneforall() {
+        match &action {
+            WardrobeAction::MojangCape { cape, name, .. } => {
+                oneforall_appearance::apply(&state, account_id, Change::SelectCape(cape.clone()))
+                    .await?;
+                let message = if cape.is_some() {
+                    "oneclient.wardrobe.cape.equipped"
+                } else {
+                    "oneclient.wardrobe.cape.removed"
+                };
+                return Ok(tf(message, &[name]));
+            }
+            WardrobeAction::ResetLocalSkin { .. } => {
+                oneforall_appearance::apply(&state, account_id, Change::ResetSkin).await?;
+                return Ok(t("fork.wardrobe.default_skin_active").into());
+            }
+            WardrobeAction::WearSkin {
+                url, slim, name, ..
+            } => {
+                let snapshot = library::snapshot(account_id)
+                    .await
+                    .map_err(|err| err.to_string())?;
+                let png = snapshot
+                    .image(Some(id(url)?))
+                    .ok_or_else(|| t("fork.wardrobe.missing_item").to_string())?;
+                oneforall_appearance::apply(
+                    &state,
+                    account_id,
+                    Change::UploadSkin { png, slim: *slim },
+                )
+                .await?;
+                return Ok(tf("oneclient.wardrobe.wear.wearing_done", &[name]));
+            }
+            WardrobeAction::ApplyOutfit { id, name, .. } => {
+                let snapshot = library::snapshot(account_id)
+                    .await
+                    .map_err(|err| err.to_string())?;
+                let outfit = snapshot
+                    .library
+                    .outfits
+                    .iter()
+                    .find(|item| item.number == *id)
+                    .ok_or_else(|| t("fork.wardrobe.missing_item").to_string())?;
+                let skin = outfit
+                    .skin
+                    .map(|id| {
+                        snapshot
+                            .image(Some(id))
+                            .map(|png| (png, outfit.slim))
+                            .ok_or_else(|| t("fork.wardrobe.missing_item").to_string())
+                    })
+                    .transpose()?;
+                oneforall_appearance::apply_outfit(
+                    &state,
+                    account_id,
+                    skin,
+                    outfit.cape_preset.clone(),
+                )
+                .await?;
+                return Ok(tf("oneclient.wardrobe.wear.wearing_done", &[name]));
+            }
+            WardrobeAction::AddLocalCape { .. } | WardrobeAction::DeleteLocalCape { .. } => {
+                return Err(
+                    "Only server-approved capes are available for OneForAll accounts.".into(),
+                );
+            }
+            _ => {}
+        }
+    }
     let outfit = matches!(
         &action,
         WardrobeAction::FavoriteOutfit { .. } | WardrobeAction::DeleteOutfit { .. }
@@ -391,9 +558,84 @@ pub(super) async fn run(
                 .find(|name| lib.outfits.iter().all(|item| item.name != *name))
                 .unwrap_or_else(|| t("oneclient.wardrobe.preview.outfit").into());
             let status = tf("oneclient.wardrobe.outfit.saved", &[&name]);
-            (Action::SaveOutfit { name }, status)
+            let capture = if account.is_oneforall() {
+                let appearance = oneforall_appearance::load(&state, account_id).await?;
+                let cape_preset = appearance.capes.and_then(|presets| presets.active);
+                if (appearance.has_skin && appearance.skin.is_none())
+                    || (appearance.has_cape && cape_preset.is_none())
+                {
+                    return Err("Could not save the current Drasl appearance. Choose a saved skin and an approved cape, or reset them first.".into());
+                }
+                Action::CaptureOutfit {
+                    name,
+                    skin: appearance.skin.map(|(bytes, slim)| (bytes.to_vec(), slim)),
+                    cape_preset,
+                }
+            } else {
+                Action::SaveOutfit { name }
+            };
+            (capture, status)
         }
         _ => return Err(t("fork.wardrobe.cosmetics_disabled").into()),
+    };
+    let change = if account.is_oneforall() {
+        match change {
+            Action::Import {
+                name,
+                kind: Kind::Skin,
+                bytes,
+                slim,
+                wear: true,
+            } => {
+                let (bytes, slim) =
+                    library::prepare_skin(bytes, slim).map_err(|err| err.to_string())?;
+                library::apply(
+                    &account,
+                    Action::Import {
+                        name,
+                        kind: Kind::Skin,
+                        bytes: bytes.clone(),
+                        slim,
+                        wear: false,
+                    },
+                )
+                .await
+                .map_err(|err| err.to_string())?;
+                return oneforall_appearance::apply(
+                    &state,
+                    account_id,
+                    Change::UploadSkin {
+                        png: bytes.into(),
+                        slim,
+                    },
+                )
+                .await
+                .map(|()| status)
+                .map_err(|err| {
+                    format!("The skin was saved locally, but could not be equipped. {err}")
+                });
+            }
+            Action::Model { id, slim } => {
+                let snapshot = library::snapshot(account_id)
+                    .await
+                    .map_err(|err| err.to_string())?;
+                let appearance = oneforall_appearance::load(&state, account_id).await?;
+                if drasl_skin_id(&appearance, Some(&snapshot)) == Some(id)
+                    && let Some((png, _)) = appearance.skin
+                {
+                    oneforall_appearance::apply(
+                        &state,
+                        account_id,
+                        Change::UploadSkin { png, slim },
+                    )
+                    .await?;
+                }
+                Action::Model { id, slim }
+            }
+            change => change,
+        }
+    } else {
+        change
     };
     library::apply(&account, change)
         .await

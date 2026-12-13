@@ -1,7 +1,17 @@
 use std::{env, path::PathBuf, process::Command};
 
 fn main() {
-    let workspace = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../..");
+    let package = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
+    let workspace = package.join("../..");
+    // Local and CI builds use the same verified release artifact.
+    println!("cargo:rerun-if-env-changed=ONEFORALL_BUNDLED_EOS_JAR");
+    let bundled_agent = env::var_os("ONEFORALL_BUNDLED_EOS_JAR")
+        .map(PathBuf::from)
+        .expect("Set ONEFORALL_BUNDLED_EOS_JAR using .github/scripts/prepare-eos-agent.sh")
+        .canonicalize()
+        .expect("Could not locate the bundled OneForAll EOS agent");
+    println!("cargo:rerun-if-changed={}", bundled_agent.display());
+    println!("cargo:rustc-env=ONEFORALL_BUNDLED_EOS_PATH={}", bundled_agent.display());
     let agent = workspace.join("distribution/offline-skin");
     println!("cargo:rerun-if-changed={}", agent.display());
     println!(

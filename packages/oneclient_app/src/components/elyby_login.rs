@@ -11,6 +11,36 @@ use freya::query::{MutationStateData, UseMutation};
 use freya::text_edit::Clipboard;
 use oneclient_auth::ElybyLoginSession;
 
+pub(super) fn device_login_panel(icon: IconType) -> Rect {
+    rect()
+        .vertical()
+        .width(Size::px(420.))
+        .max_width(Size::window_percent(90.))
+        .spacing(18.)
+        .padding(Gaps::new_all(28.))
+        .corner_radius(rounded(16.))
+        .background(colors::page_elevated())
+        .border(border_all_color(1., colors::component_border()))
+        .child(Icon::new(icon).size(48.))
+}
+
+pub(super) fn device_code(code: String) -> impl IntoElement {
+    label()
+        .text(code)
+        .font_size(text_size(36.))
+        .font_weight(FontWeight::BOLD)
+}
+
+pub(super) fn copy_device_code(code: String) -> Button {
+    Button::new()
+        .secondary()
+        .on_press(move |_| {
+            let _ = Clipboard::set(code.clone());
+        })
+        .child(Icon::new(IconType::Copy01).size(16.))
+        .text(t("fork.account.elyby.copy"))
+}
+
 #[derive(Clone)]
 pub struct ElybyLogin {
     begin: UseMutation<BeginElybyLoginMutation>,
@@ -109,16 +139,7 @@ impl ElybyLogin {
                         .height(Size::window_percent(100.))
                         .center()
                         .child(
-                            rect()
-                                .vertical()
-                                .width(Size::px(420.))
-                                .max_width(Size::window_percent(90.))
-                                .spacing(18.)
-                                .padding(Gaps::new_all(28.))
-                                .corner_radius(rounded(16.))
-                                .background(colors::page_elevated())
-                                .border(border_all_color(1., colors::component_border()))
-                                .child(Icon::new(IconType::Elyby).size(48.))
+                            device_login_panel(IconType::Elyby)
                                 .child(
                                     label()
                                         .text(t("fork.account.elyby.title"))
@@ -131,21 +152,8 @@ impl ElybyLogin {
                                         .font_size(text_size(13.))
                                         .color(colors::fg_secondary()),
                                 )
-                                .child(
-                                    label()
-                                        .text(code)
-                                        .font_size(text_size(36.))
-                                        .font_weight(FontWeight::BOLD),
-                                )
-                                .child(
-                                    Button::new()
-                                        .secondary()
-                                        .on_press(move |_| {
-                                            let _ = Clipboard::set(copy.clone());
-                                        })
-                                        .child(Icon::new(IconType::Copy01).size(16.))
-                                        .text(t("fork.account.elyby.copy")),
-                                )
+                                .child(device_code(code))
+                                .child(copy_device_code(copy))
                                 .child(
                                     Button::new()
                                         .primary()

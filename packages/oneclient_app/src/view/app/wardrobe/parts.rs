@@ -11,7 +11,7 @@ use oneclient_polyplus::colors::AURA_SLOT;
 
 use crate::AppAssets;
 use crate::components::CosmeticBundle;
-use crate::hooks::wardrobe::{CosmeticBundleKeys, use_cosmetic_bundle, use_swatch};
+use crate::hooks::wardrobe::{CosmeticBundleKeys, use_cosmetic_bundle, use_drasl_cape, use_swatch};
 use crate::hooks::{loaded_image, settled_or_loading, use_cached_image};
 use crate::i18n::t;
 use crate::theme::{colors, rounded, rounded_px, text_size};
@@ -40,6 +40,7 @@ fn global_point(event: &Event<PressEventData>) -> Option<(f32, f32)> {
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) enum CapeSource {
+    Drasl { account: uuid::Uuid, preset: String },
     Mojang(String),
     Plus(CosmeticBundleKeys),
     Local(bytes::Bytes),
@@ -1052,6 +1053,10 @@ impl Component for LookThumb {
             Some(CapeSource::Plus(keys)) => Some(keys.clone()),
             _ => None,
         };
+        let drasl_cape = use_drasl_cape(match &self.cape {
+            Some(CapeSource::Drasl { account, preset }) => Some((*account, preset.clone())),
+            _ => None,
+        });
         let mojang_query = use_cached_image(mojang_url.clone(), 0);
         let plus_query = use_cosmetic_bundle(plus_keys.clone());
         let keys_for = |slot: BodySlot| {
@@ -1081,6 +1086,7 @@ impl Component for LookThumb {
                 CosmeticBundle { colors, ..bundle }.cape()
             }),
             Some(CapeSource::Local(bytes)) => Some(bytes.clone()),
+            Some(CapeSource::Drasl { .. }) => settled_or_loading(&drasl_cape),
             None => None,
         };
         let cosmetics = COSMETIC_SLOTS

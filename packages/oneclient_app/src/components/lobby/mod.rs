@@ -346,7 +346,10 @@ fn renewing_owner(stored: Option<MinecraftAccount>, allowed: bool) -> Option<Uui
 async fn lobby_account() -> Result<MinecraftAccount, (Option<Uuid>, String)> {
     let state = crate::launcher::state().map_err(|err| (None, err.to_string()))?;
     let allowed = oneclient_polyplus::social_allowed();
-    let account = match state.auth.default_account_for_launch().await {
+    if !allowed {
+        return Err((None, t("oneclient.wardrobe.account.signed_out").to_string()));
+    }
+    let account = match state.auth.default_microsoft_account_for_launch().await {
         Ok(account) => account,
         Err(err) => {
             let stored = state.auth.default_account().await.ok().flatten();

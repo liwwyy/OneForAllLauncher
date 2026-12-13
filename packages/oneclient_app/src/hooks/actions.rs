@@ -2985,22 +2985,6 @@ async fn launch(actions: &Actions, cluster_id: ClusterId, extra_jvm_arg: Option<
         }
     };
 
-    let was_signed_out = chosen.needs_sign_in();
-
-    let account = match state.auth.account_for_launch(chosen.id).await {
-        Ok(account) => account,
-        Err(err) => {
-            events.game_failed(cluster_id, format!("{err:#}"));
-            return;
-        }
-    };
-
-    // The renewal may have just signed the account out or back in the accounts
-    // page and the status bar must pick that up while the game still starts
-    if account.needs_sign_in() != was_signed_out {
-        super::invalidate_auth_queries(None).await;
-    }
-
     crate::microsoft_java::offer_for_pinned_cluster(actions, cluster_id).await;
 
     let _cloud_hold = actions.sync_before_launch(&state, cluster_id).await;
@@ -3031,6 +3015,23 @@ async fn launch(actions: &Actions, cluster_id: ClusterId, extra_jvm_arg: Option<
     {
         events.game_stage(cluster_id, oneclient_events::LaunchStage::Exited);
         return;
+    }
+
+    // Refresh after bundle and mod prompts so a rotating custom session reaches the game promptly.
+    let was_signed_out = chosen.needs_sign_in();
+
+    let account = match state.auth.account_for_launch(chosen.id).await {
+        Ok(account) => account,
+        Err(err) => {
+            events.game_failed(cluster_id, format!("{err:#}"));
+            return;
+        }
+    };
+
+    // The renewal may have just signed the account out or back in the accounts
+    // page and the status bar must pick that up while the game still starts
+    if account.needs_sign_in() != was_signed_out {
+        super::invalidate_auth_queries(None).await;
     }
 
     off_ui(async move {

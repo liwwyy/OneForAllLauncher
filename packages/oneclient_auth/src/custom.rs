@@ -2,7 +2,7 @@
 use crate::{AccountKind, MinecraftAccount};
 use chrono::{Duration, Utc};
 use serde::{Deserialize, Serialize};
-use url::Url;
+use url::{Host, Url};
 use uuid::Uuid;
 
 /// Freesm fills empty paths on a server-address edit, without replacing user overrides.
@@ -93,6 +93,22 @@ fn validate_url(value: &str) -> Result<Url, CustomAuthError> {
 }
 
 impl CustomServer {
+    /// Constructs a Drasl authority with fixed Yggdrasil routes.
+    pub fn oneforall(api_url: &str) -> Result<Self, CustomAuthError> {
+        let server = Self::new(api_url, "/authserver/authenticate", "/authserver/refresh")?;
+        oneforall_portal_route(&server, "approve")?;
+        Ok(server)
+    }
+
+    pub(crate) fn verify_oneforall(&self) -> Result<(), CustomAuthError> {
+        if Self::oneforall(&self.api_url)? != *self {
+            return Err(CustomAuthError::InvalidUrl(
+                "OneForAll requires the configured Drasl authentication endpoints".into(),
+            ));
+        }
+        Ok(())
+    }
+
     pub fn new(
         api_url: &str,
         login_path: &str,
@@ -262,6 +278,9 @@ pub async fn refresh(account: &MinecraftAccount) -> Result<MinecraftAccount, Cus
     let custom = account.custom.as_ref().ok_or_else(|| {
         CustomAuthError::InvalidResponse("Missing server details; sign in again".into())
     })?;
+    if account.is_oneforall() {
+        custom.server.verify_oneforall()?;
+    }
     let data = post(
         custom.server.endpoint(&custom.server.refresh_path)?,
         serde_json::json!({
@@ -286,6 +305,155 @@ pub async fn refresh(account: &MinecraftAccount) -> Result<MinecraftAccount, Cus
         updated.custom.as_mut().unwrap().client_token = data.client_token;
     }
     Ok(updated)
+}
+
+/// Public approval code and private polling credential for the OneForAll portal.
+pub struct OneForAllDevice {
+    pub user_code: String,
+    server: CustomServer,
+    device_code: String,
+    expires_in: u64,
+    interval: u64,
+}
+
+impl OneForAllDevice {
+    pub fn verification_url(&self, server: &CustomServer) -> Result<Url, CustomAuthError> {
+        self.verify_server(server)?;
+        let mut url = oneforall_portal_route(server, "approve")?;
+        url.query_pairs_mut().append_pair("code", &self.user_code);
+        Ok(url)
+    }
+
+    fn verify_server(&self, server: &CustomServer) -> Result<(), CustomAuthError> {
+        if self.server != *server {
+            return Err(CustomAuthError::InvalidUrl(
+                "The OneForAll sign-in request belongs to another Drasl authority".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Deserialize)]
+struct OneForAllDeviceResponse {
+    user_code: String,
+    device_code: String,
+    expires_in: u64,
+    interval: u64,
+}
+
+fn oneforall_portal_route(server: &CustomServer, action: &str) -> Result<Url, CustomAuthError> {
+    let mut url = validate_url(&server.api_url)?;
+    let root = url
+        .path()
+        .strip_suffix("/authlib-injector")
+        .ok_or_else(|| {
+            CustomAuthError::InvalidUrl("Use the Drasl URL ending in /authlib-injector".into())
+        })?;
+    url.set_path(&format!("{root}/web/launcher/{action}"));
+    let loopback = match url.host() {
+        Some(Host::Ipv4(address)) => address.is_loopback(),
+        Some(Host::Ipv6(address)) => address.is_loopback(),
+        Some(Host::Domain("localhost")) => true,
+        _ => false,
+    };
+    if url.scheme() != "https" && !loopback {
+        return Err(CustomAuthError::InvalidUrl(
+            "OneForAll sign-in requires HTTPS or local loopback".into(),
+        ));
+    }
+    Ok(url)
+}
+
+fn oneforall_http() -> Result<reqwest::Client, CustomAuthError> {
+    Ok(reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(10))
+        .build()?)
+}
+
+pub async fn login_oneforall_with_token(
+    server: &CustomServer,
+    user: &str,
+    token: &str,
+) -> Result<CustomLoginResponse, CustomAuthError> {
+    server.verify_oneforall()?;
+    let (user, token) = (user.trim(), token.trim());
+    if user.is_empty() || token.is_empty() {
+        return Err(CustomAuthError::Rejected(401));
+    }
+    login(server.clone(), user, token).await
+}
+
+pub async fn begin_oneforall_device(
+    server: &CustomServer,
+) -> Result<OneForAllDevice, CustomAuthError> {
+    server.verify_oneforall()?;
+    let response = oneforall_http()?
+        .post(oneforall_portal_route(server, "device")?)
+        .send()
+        .await?;
+    if !response.status().is_success() {
+        return Err(CustomAuthError::Rejected(response.status().as_u16()));
+    }
+    let device: OneForAllDeviceResponse = response.json().await?;
+    if device.user_code.len() != 8
+        || device.device_code.len() != 64
+        || !device
+            .user_code
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit())
+        || !device
+            .device_code
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit())
+        || !(1..=600).contains(&device.expires_in)
+        || !(1..=30).contains(&device.interval)
+    {
+        return Err(CustomAuthError::InvalidResponse(
+            "Invalid OneForAll approval request".into(),
+        ));
+    }
+    Ok(OneForAllDevice {
+        server: server.clone(),
+        user_code: device.user_code,
+        device_code: device.device_code,
+        expires_in: device.expires_in,
+        interval: device.interval,
+    })
+}
+
+pub async fn poll_oneforall_device(
+    server: CustomServer,
+    device: OneForAllDevice,
+) -> Result<CustomLoginResponse, CustomAuthError> {
+    use std::time::Duration;
+
+    device.verify_server(&server)?;
+    let client = oneforall_http()?;
+    let url = oneforall_portal_route(&server, "token")?;
+    let mut interval = device.interval;
+    let poll = async {
+        loop {
+            tokio::time::sleep(Duration::from_secs(interval)).await;
+            let response = client
+                .post(url.clone())
+                .json(&serde_json::json!({ "device_code": &device.device_code }))
+                .send()
+                .await?;
+            match response.status().as_u16() {
+                200 => return response_to_login(server, response.json().await?),
+                202 => {}
+                429 => interval = (interval + 5).min(60),
+                code => return Err(CustomAuthError::Rejected(code)),
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(device.expires_in), poll)
+        .await
+        .map_err(|_| {
+            CustomAuthError::InvalidResponse("OneForAll sign-in expired. Start again.".into())
+        })?
 }
 
 #[cfg(test)]
@@ -346,6 +514,107 @@ mod tests {
         ] {
             assert!(CustomServer::new(base, "/auth", "/refresh").is_err());
         }
+    }
+
+    #[test]
+    fn oneforall_approval_url_keeps_the_private_code_on_the_issuing_authority() {
+        let server =
+            CustomServer::oneforall("https://example.org:8443/realm/authlib-injector/").unwrap();
+        let device = OneForAllDevice {
+            server: server.clone(),
+            user_code: "18D52A09".into(),
+            device_code: "f".repeat(64),
+            expires_in: 300,
+            interval: 5,
+        };
+        assert_eq!(
+            device.verification_url(&server).unwrap().as_str(),
+            "https://example.org:8443/realm/web/launcher/approve?code=18D52A09",
+        );
+        let different_authority =
+            CustomServer::oneforall("https://example.org/authlib-injector").unwrap();
+        assert!(device.verification_url(&different_authority).is_err());
+        assert!(CustomServer::oneforall("https://authlib-injector").is_err());
+        assert!(CustomServer::oneforall("http://example.org/authlib-injector").is_err());
+    }
+
+    #[tokio::test]
+    async fn oneforall_credentials_do_not_follow_authenticate_or_profile_refresh_redirects() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let issuing_host = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let other_host = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let redirect = format!("http://{}/credentials", other_host.local_addr().unwrap());
+        let server = CustomServer::oneforall(&format!(
+            "http://{}/authlib-injector",
+            issuing_host.local_addr().unwrap()
+        ))
+        .unwrap();
+        let issuer = tokio::spawn(async move {
+            for path in ["authenticate", "refresh"] {
+                let (mut stream, _) = issuing_host.accept().await.unwrap();
+                let mut head = Vec::new();
+                while !head.ends_with(b"\r\n\r\n") {
+                    head.push(stream.read_u8().await.unwrap());
+                }
+                assert!(
+                    head.starts_with(
+                        format!("POST /authlib-injector/authserver/{path} ").as_bytes()
+                    )
+                );
+                let length = std::str::from_utf8(&head)
+                    .unwrap()
+                    .lines()
+                    .find_map(|line| {
+                        line.to_ascii_lowercase()
+                            .strip_prefix("content-length: ")
+                            .and_then(|value| value.parse::<usize>().ok())
+                    })
+                    .unwrap();
+                stream.read_exact(&mut vec![0; length]).await.unwrap();
+                stream.write_all(format!(
+                    "HTTP/1.1 307 Temporary Redirect\r\nLocation: {redirect}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                ).as_bytes()).await.unwrap();
+            }
+        });
+        assert!(matches!(
+            login_oneforall_with_token(&server, "Fixture", "token-fixture").await,
+            Err(CustomAuthError::Rejected(307))
+        ));
+
+        let response = response_to_login(
+            server,
+            serde_json::from_value(json!({
+                "accessToken": "selection-fixture",
+                "clientToken": "client-fixture",
+                "availableProfiles": [{"id": ID, "name": "Fixture"}],
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let (events, _rx) = oneclient_events::EventBus::channel();
+        let auth = crate::AuthService::with_store(
+            crate::CredentialsStore::default(),
+            oneclient_net::RequestClient::new(oneclient_net::NetConfig::default()).unwrap(),
+            events,
+        );
+        assert!(matches!(
+            auth.finish_oneforall_login(
+                response,
+                Uuid::parse_str(ID).unwrap(),
+                tokio_util::sync::CancellationToken::new(),
+            )
+            .await,
+            Err(crate::AuthError::Custom(CustomAuthError::Rejected(307)))
+        ));
+        assert!(auth.list_accounts().await.is_empty());
+        issuer.await.unwrap();
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(50), other_host.accept())
+                .await
+                .is_err()
+        );
     }
 
     #[test]

@@ -126,6 +126,7 @@ pub enum IconType {
     DownloadCloud02,
     Offline,
     Elyby,
+    OneForAll,
     Eye,
     FaceSmile,
     File02,

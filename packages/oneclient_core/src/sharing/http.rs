@@ -202,7 +202,7 @@ impl HttpShareStore {
     async fn account(&self) -> Result<MinecraftAccount, SharingError> {
         let account = self
             .auth
-            .default_account_for_launch()
+            .default_microsoft_account_for_launch()
             .await
             .map_err(|err| SharingError::Unavailable(err.to_string()))?
             .filter(|account| account.kind == AccountKind::Microsoft && !account.signed_out);
@@ -213,7 +213,7 @@ impl HttpShareStore {
 
     async fn reader(&self) -> Option<MinecraftAccount> {
         self.auth
-            .default_account_for_launch()
+            .default_microsoft_account_for_launch()
             .await
             .ok()
             .flatten()

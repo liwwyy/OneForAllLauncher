@@ -57,6 +57,8 @@ async_zip.workspace = true
 futures-lite.workspace = true
 futures-util = {workspace = true, features = ["std", "sink"]}
 reqwest-websocket.workspace = true
+minisign-verify = "=0.2.5"
+semver = "=1.0.28"
 reqwest.workspace = true
 tokio-stream.workspace = true
 tokio-util.workspace = true

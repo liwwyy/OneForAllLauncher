@@ -290,3 +290,19 @@ OneForAll Launcher is independently maintained and is **not endorsed by Polyfros
 **OneForAllLauncher, a fork of OneClient by Polyfrost.** This project is licensed under the **GNU General Public License, version 3 only (GPL-3.0-only)**. See [LICENSE](LICENSE) for the license terms and [ATTRIBUTION.md](ATTRIBUTION.md) for original credits and third-party notices.
 
 [![License](https://img.shields.io/github/license/liwwyy/OneForAllLauncher?style=for-the-badge)](https://github.com/liwwyy/OneForAllLauncher/blob/main/LICENSE)
+
+### Building the OneForAll Plus beta
+
+Install the GitHub CLI and Minisign alongside the usual launcher build tools.
+The preparation script downloads the pinned prerelease from
+`liwwyy/oneforall-eos-agent`, checks the signed manifest and GitHub Actions
+provenance, and prints the verified JAR path. It can reuse a verified cache for
+offline builds. The nightly workflow uses the same script.
+
+```bash
+agent=$(bash .github/scripts/prepare-eos-agent.sh)
+ONEFORALL_BUNDLED_EOS_JAR="$agent" cargo build --locked --release --bin oneforall_app
+```
+
+In fish, use `set -l agent (bash .github/scripts/prepare-eos-agent.sh)` and
+`env ONEFORALL_BUNDLED_EOS_JAR="$agent" cargo build --locked --release --bin oneforall_app`.

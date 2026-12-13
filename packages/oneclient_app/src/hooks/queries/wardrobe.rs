@@ -9,6 +9,7 @@ use freya::query::{
     use_mutation, use_query,
 };
 use oneclient_auth::MinecraftAccount;
+use oneclient_core::oneforall_appearance;
 use oneclient_mc::{MojangFullPlayerProfile, SkinVariant};
 use oneclient_polyplus::PlusError;
 use oneclient_polyplus::api::{
@@ -25,6 +26,48 @@ use crate::i18n::{t, tf};
 
 const WARDROBE_STALE: Duration = Duration::from_secs(60);
 const PROFILE_TTL: Duration = Duration::from_secs(120);
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DraslLookQuery;
+
+impl QueryCapability for DraslLookQuery {
+    type Keys = Uuid;
+    type Ok = oneforall_appearance::Appearance;
+    type Err = String;
+
+    async fn run(&self, account: &Uuid) -> Result<Self::Ok, Self::Err> {
+        let state = crate::launcher::state().map_err(|err| err.to_string())?;
+        let account = *account;
+        crate::launcher::off_ui(async move { oneforall_appearance::load(&state, account).await })
+            .await
+    }
+}
+
+pub fn use_drasl_look(account: Option<Uuid>) -> UseQuery<DraslLookQuery> {
+    use_query(Query::new(account, DraslLookQuery).stale_time(WARDROBE_STALE))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DraslCapeQuery;
+
+impl QueryCapability for DraslCapeQuery {
+    type Keys = (Uuid, String);
+    type Ok = bytes::Bytes;
+    type Err = String;
+
+    async fn run(&self, (account, preset): &Self::Keys) -> Result<Self::Ok, Self::Err> {
+        let state = crate::launcher::state().map_err(|err| err.to_string())?;
+        let (account, preset) = (*account, preset.clone());
+        crate::launcher::off_ui(async move {
+            oneforall_appearance::preview_cape(&state, account, &preset).await
+        })
+        .await
+    }
+}
+
+pub fn use_drasl_cape(keys: Option<(Uuid, String)>) -> UseQuery<DraslCapeQuery> {
+    use_query(Query::new(keys, DraslCapeQuery).stale_time(TEXTURE_STALE))
+}
 
 static PROFILES: std::sync::LazyLock<
     std::sync::Mutex<HashMap<Uuid, (MojangFullPlayerProfile, std::time::Instant)>>,
@@ -178,6 +221,9 @@ fn mojang_read_message(err: oneclient_mc::McError) -> String {
 
 async fn fresh_account(id: Uuid) -> Result<MinecraftAccount, String> {
     let state = crate::launcher::state().map_err(|err| err.to_string())?;
+    if !state.auth.get_account(id).await.is_some_and(|account| account.is_microsoft()) {
+        return Err(t("oneclient.wardrobe.account.signed_out").into());
+    }
     let account = state
         .auth
         .account_for_launch(id)
@@ -931,6 +977,15 @@ pub async fn invalidate_wardrobe_queries() {
     QueriesStorage::<FetchPlayerProfileQuery>::invalidate_all().await;
 }
 
+pub async fn invalidate_drasl_wardrobe(account: Uuid, refresh_capes: bool) {
+    QueriesStorage::<DraslLookQuery>::invalidate_matching(account).await;
+    if refresh_capes {
+        QueriesStorage::<DraslCapeQuery>::invalidate_all().await;
+    }
+    QueriesStorage::<LocalWardrobeQuery>::invalidate_matching(account).await;
+    QueriesStorage::<super::skin::OneForAllSkinQuery>::invalidate_matching(account).await;
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum CapeImportSource {
     File(PathBuf),
@@ -1152,7 +1207,7 @@ impl MutationCapability for WardrobeMutation {
     async fn run(&self, keys: &Self::Keys) -> Result<Self::Ok, Self::Err> {
         let state = crate::launcher::state().map_err(|err| err.to_string())?;
         if let Some(account) = state.auth.get_account(keys.account()).await
-            && account.is_offline()
+            && (account.is_offline() || account.is_oneforall())
         {
             return crate::launcher::off_ui(local::run(account, keys.clone())).await;
         }
@@ -1163,12 +1218,14 @@ impl MutationCapability for WardrobeMutation {
     async fn on_settled(&self, keys: &Self::Keys, result: &Result<Self::Ok, Self::Err>) {
         let id = keys.account();
         if let Ok(state) = crate::launcher::state()
-            && state
-                .auth
-                .get_account(id)
-                .await
-                .is_some_and(|account| account.is_offline())
+            && let Some(account) = state.auth.get_account(id).await
+            && (account.is_offline() || account.is_oneforall())
         {
+            if account.is_oneforall() {
+                // A failed outfit action can still have changed the skin on Drasl.
+                invalidate_drasl_wardrobe(id, false).await;
+                return;
+            }
             if result.is_ok() {
                 QueriesStorage::<LocalWardrobeQuery>::invalidate_matching(id).await;
                 QueriesStorage::<LocalSkinQuery>::invalidate_matching(id).await;

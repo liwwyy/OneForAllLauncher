@@ -75,6 +75,7 @@ pub enum SettingsTab {
     MinecraftSettings,
     Accounts,
     LauncherSettings,
+    OneForAll,
     Java,
     Storage,
     Appearance,
@@ -89,6 +90,7 @@ impl SettingsTab {
         match self {
             Self::MinecraftSettings => t("oneclient.layout.settings.tab.minecraft"),
             Self::Accounts => t("oneclient.layout.settings.tab.accounts"),
+            Self::OneForAll => "OneForAll",
             Self::LauncherSettings => t("oneclient.layout.settings.tab.launcher"),
             Self::Java => "Java",
             Self::Storage => t("oneclient.layout.settings.tab.storage"),
@@ -104,6 +106,7 @@ impl SettingsTab {
         match self {
             Self::MinecraftSettings => IconType::Sliders04,
             Self::Accounts => IconType::Users01,
+            Self::OneForAll => IconType::OneForAll,
             Self::LauncherSettings => IconType::Rocket02,
             Self::Java => IconType::CodeSnippet02,
             Self::Storage => IconType::Database01,
@@ -119,6 +122,7 @@ impl SettingsTab {
         match self {
             Self::MinecraftSettings => Some(Route::SettingsMinecraft {}),
             Self::Accounts => Some(Route::SettingsAccounts {}),
+            Self::OneForAll => Some(Route::SettingsOneForAll {}),
             Self::LauncherSettings => Some(Route::SettingsLauncher {}),
             Self::Java => Some(Route::SettingsJava {}),
             Self::Storage => Some(Route::SettingsStorage {}),
@@ -142,6 +146,7 @@ fn groups() -> [SettingsGroup; 3] {
             label: t("oneclient.layout.settings.group.launcher"),
             tabs: &[
                 SettingsTab::LauncherSettings,
+                SettingsTab::OneForAll,
                 SettingsTab::Java,
                 SettingsTab::Storage,
                 SettingsTab::Appearance,
@@ -167,6 +172,7 @@ fn route_tab(route: &Route) -> SettingsTab {
     match route {
         Route::SettingsMinecraft {} => SettingsTab::MinecraftSettings,
         Route::SettingsAccounts {} => SettingsTab::Accounts,
+        Route::SettingsOneForAll {} => SettingsTab::OneForAll,
         Route::SettingsLauncher {} => SettingsTab::LauncherSettings,
         Route::SettingsJava {} => SettingsTab::Java,
         Route::SettingsStorage {} => SettingsTab::Storage,

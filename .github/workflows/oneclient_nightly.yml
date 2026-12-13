@@ -2,6 +2,8 @@ name: OneForAllLauncher Nightly (Unsigned)
 
 
 on:
+  push:
+    branches: [oneforall-plus]
   workflow_dispatch:
 
 concurrency:
@@ -25,7 +27,16 @@ env:
   CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
 
 jobs:
+  verify-agent:
+    if: github.ref == 'refs/heads/oneforall-plus'
+    permissions:
+      contents: read
+      attestations: read
+    uses: ./.github/workflows/verify_oneforall_agent.yml
+
   build:
+    needs: verify-agent
+    if: ${{ !cancelled() && (needs.verify-agent.result == 'success' || needs.verify-agent.result == 'skipped') }}
     permissions:
       contents: read
     strategy:
@@ -138,6 +149,32 @@ jobs:
           "LLVM_HOME=$env:ProgramFiles\LLVM" >> $env:GITHUB_ENV
           "$env:ProgramFiles\LLVM\bin" >> $env:GITHUB_PATH
 
+      - name: Retrieve verified EOS agent
+        if: needs.verify-agent.result == 'success'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: verified-oneforall-eos-agent
+          path: ${{ runner.temp }}/oneforall-agent
+
+      - name: Configure agent embedding
+        if: needs.verify-agent.result == 'success'
+        env:
+          AGENT_FILE: ${{ needs.verify-agent.outputs.file }}
+          AGENT_SHA256: ${{ needs.verify-agent.outputs.sha256 }}
+        shell: bash
+        run: |
+          python - <<'PYCODE'
+          import hashlib
+          import os
+          from pathlib import Path
+
+          jar = Path(os.environ["RUNNER_TEMP"]) / "oneforall-agent" / os.environ["AGENT_FILE"]
+          if hashlib.sha256(jar.read_bytes()).hexdigest() != os.environ["AGENT_SHA256"]:
+              raise SystemExit("verified EOS agent artifact was changed")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              print(f"ONEFORALL_BUNDLED_EOS_JAR={jar.resolve()}", file=env)
+          PYCODE
+
       - name: Build release binary
         shell: bash
         run: |
@@ -146,10 +183,31 @@ jobs:
             export CARGO_TARGET_DIR=T:/target
           fi
           if [ -n "${{ matrix.target }}" ]; then
-            cargo build --release --bin oneforall_app --target ${{ matrix.target }}
+            cargo build --locked --release --bin oneforall_app --target ${{ matrix.target }}
           else
-            cargo build --release --bin oneforall_app
+            cargo build --locked --release --bin oneforall_app
           fi
+
+      - name: Confirm the verified agent is embedded in the launcher
+        if: needs.verify-agent.result == 'success'
+        env:
+          BUILD_TARGET: ${{ matrix.target }}
+        shell: bash
+        run: |
+          python - <<'PYCODE'
+          import mmap
+          import os
+          from pathlib import Path
+
+          target = os.environ.get("BUILD_TARGET", "")
+          target_dir = Path("T:/target") if target == "aarch64-pc-windows-msvc" else Path("target")
+          executable = "oneforall_app.exe" if os.name == "nt" else "oneforall_app"
+          binary = target_dir / target / "release" / executable
+          jar = Path(os.environ["ONEFORALL_BUNDLED_EOS_JAR"]).read_bytes()
+          with binary.open("rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
+              if data.find(jar) < 0:
+                  raise SystemExit("launcher does not contain the CI-built EOS agent")
+          PYCODE
 
       - name: (macOS) Verify deployment target
         if: matrix.macos_deployment_target != ''
@@ -276,6 +334,7 @@ jobs:
       # silently unless SENTRY_AUTH_TOKEN secret + SENTRY_ORG/SENTRY_PROJECT vars
       # are configured.
       - name: Upload debug symbols to Sentry
+        if: github.ref != 'refs/heads/oneforall-plus'
         shell: bash
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
@@ -373,7 +432,7 @@ jobs:
 
   prune-caches:
     needs: build
-    if: always()
+    if: always() && github.ref != 'refs/heads/oneforall-plus'
     runs-on: ubuntu-latest
     permissions:
       actions: write

@@ -37,6 +37,7 @@ impl Component for SettingsAccounts {
         let msa = use_microsoft_login();
         let elyby = use_elyby_login();
         let custom = use_custom_login();
+        let oneforall = use_custom_login();
         let set_default = use_set_default_account();
         let remove = use_remove_account();
         let refresh = use_refresh_account();
@@ -70,7 +71,7 @@ impl Component for SettingsAccounts {
         }
 
         settings_page()
-            .child(hero(default_account, msa.clone(), elyby.clone(), custom.clone(), offline.clone()))
+            .child(hero(default_account, msa.clone(), elyby.clone(), custom.clone(), oneforall.clone(), offline.clone()))
             .child(section_header(t(
                 "oneclient.settings.accounts.section.your_accounts",
             )))
@@ -79,6 +80,7 @@ impl Component for SettingsAccounts {
             .maybe_child(msa.popup())
             .maybe_child(elyby.popup())
             .maybe_child(custom.popup())
+            .maybe_child(oneforall.popup())
             .into_element()
     }
 }
@@ -88,6 +90,7 @@ fn hero(
     msa: MicrosoftLogin,
     elyby: ElybyLogin,
     custom: CustomLogin,
+    mut oneforall: CustomLogin,
     offline: OfflineLogin,
 ) -> impl IntoElement {
     let microsoft_pending = msa.pending;
@@ -196,6 +199,13 @@ fn hero(
                                         } else {
                                             t("fork.account.elyby.add")
                                         }),
+                                )
+                                .child(
+                                    Button::new()
+                                        .primary()
+                                        .on_press(move |_| oneforall.open_configured_oneforall())
+                                        .child(Icon::new(IconType::OneForAll).size(16.))
+                                    .text("Sign into OneForAll"),
                                 )
                                 .child(
                                     Button::new()
@@ -506,6 +516,7 @@ fn kind_label(kind: AccountKind) -> &'static str {
         AccountKind::Microsoft => "Microsoft",
         AccountKind::Elyby => t("fork.accounts.kind.elyby"),
         AccountKind::Offline => t("oneclient.settings.accounts.kind.offline"),
+        AccountKind::OneForAll => t("fork.accounts.kind.oneforall"),
         AccountKind::Custom => t("fork.accounts.kind.custom"),
     }
 }

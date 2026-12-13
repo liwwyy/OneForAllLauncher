@@ -140,6 +140,11 @@ pub enum AuthError {
     )]
     SessionExpired { username: String },
 
+    #[error(
+        "Your OneForAll sign-in for {username} has expired. Sign in again in Settings > Accounts."
+    )]
+    OneForAllSessionExpired { username: String },
+
     #[error("account {0} is not registered")]
     AccountNotFound(uuid::Uuid),
 

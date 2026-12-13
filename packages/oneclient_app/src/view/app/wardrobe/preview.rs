@@ -123,12 +123,13 @@ impl Component for RightColumn {
             .into_element()
         } else if let Some(kind) = import_kind
             && data.library_available()
-            && (kind == Kind::Skin || data.offline)
+            && (kind == Kind::Skin || (data.offline && !data.oneforall))
         {
             AddTexturePanel {
                 kind,
                 account: data.account,
                 offline: data.offline,
+                oneforall: data.oneforall,
                 busy: data.busy,
                 shared,
                 on_close: EventHandler::new(move |()| {
@@ -1599,6 +1600,7 @@ struct AddTexturePanel {
     kind: Kind,
     account: Uuid,
     offline: bool,
+    oneforall: bool,
     busy: bool,
     shared: Shared,
     on_close: EventHandler<()>,
@@ -1795,6 +1797,7 @@ impl Component for AddTexturePanel {
         let note = match picked {
             TextureSource::Username => t("oneclient.wardrobe.add_skin.note.username"),
             _ if cape => t("fork.wardrobe.cape_import_note"),
+            _ if self.oneforall => "Save this skin locally and equip it on your OneForAll account.",
             _ if self.offline => t("fork.wardrobe.skin_import_note"),
             _ => t("oneclient.wardrobe.add_skin.note.upload"),
         };
