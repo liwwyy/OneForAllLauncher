@@ -20,6 +20,7 @@ impl Component for OnboardingAccount {
     fn render(&self) -> impl IntoElement {
         let account_query = use_current_account();
         let msa = use_microsoft_login();
+        let oneforall = use_custom_login();
         let offline = use_offline_login();
         let elyby = use_elyby_login();
         let custom = use_custom_login();
@@ -30,13 +31,14 @@ impl Component for OnboardingAccount {
         let content = rect()
             .vertical()
             .width(Size::fill())
-            .spacing(24.)
+            .spacing(16.)
             .child(step_heading(
                 t("oneclient.onboarding.account.title"),
-                t("oneclient.onboarding.account.subtitle"),
+                t("fork.onboarding.account.subtitle"),
             ))
             .maybe_child(account.as_ref().map(|account| account_preview(account).into_element()))
             .child(sign_in_card(msa.pending, msa.error.clone(), { let msa = msa.clone(); move |_| msa.start() }))
+            .child(oneforall.oneforall_button(22.).large().width(Size::fill()))
             .child(Button::new().secondary().large().width(Size::fill())
                 .on_press({ let offline = offline.clone(); move |_| offline.open() })
                 .child(Icon::new(IconType::Offline).size(22.)).text(t("fork.account.offline.add_long")))
@@ -64,6 +66,7 @@ impl Component for OnboardingAccount {
             .height(Size::fill())
             .child(page)
             .maybe_child(msa.popup())
+            .maybe_child(oneforall.popup())
             .maybe_child(offline.popup())
             .maybe_child(elyby.popup())
             .maybe_child(custom.popup())

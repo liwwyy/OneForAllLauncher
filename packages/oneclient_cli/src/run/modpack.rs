@@ -20,7 +20,7 @@ use crate::{Output, Provider};
 
 #[derive(Debug, Clone, Subcommand, Serialize, Deserialize)]
 pub enum ModpackCommand {
-    /// Install a modpack as a new cluster, see `oneclient import`
+    /// Install a modpack as a new cluster, see `oneforalllauncher import`
     #[command(skip)]
     Install {
         /// File path, or a project id or slug
@@ -251,7 +251,7 @@ pub(super) async fn run(
             ));
             match oneclient_content::modpacks::check_modpack_update(cluster.id, &ctx).await? {
                 ModpackUpdateStatus::Available(version) => out.line(format!(
-                    "{} {} is out, update with `oneclient cluster {} modpack update`",
+                    "{} {} is out, update with `oneforalllauncher cluster {} modpack update`",
                     good("Update:"),
                     bold(&version.version_number),
                     cluster.id
@@ -302,7 +302,7 @@ pub(super) async fn run(
             .await;
             session.finish();
             clusters_changed(state);
-            let retry = format!("`oneclient cluster {} modpack repair`", cluster.id);
+            let retry = format!("`oneforalllauncher cluster {} modpack repair`", cluster.id);
             report(
                 state,
                 outcome?,
@@ -325,7 +325,7 @@ pub(super) async fn run(
                     .await;
             session.finish();
             clusters_changed(state);
-            let retry = format!("`oneclient cluster {} modpack repair`", cluster.id);
+            let retry = format!("`oneforalllauncher cluster {} modpack repair`", cluster.id);
             report(
                 state,
                 outcome?,
@@ -398,7 +398,7 @@ async fn resolve_source(
     let project = provider.get_project(source, &ctx).await?;
     if project.content_type != ContentType::Modpack {
         bail!(
-            "{} is not a modpack, add it to a cluster with `oneclient cluster <cluster> package add`",
+            "{} is not a modpack, add it to a cluster with `oneforalllauncher cluster <cluster> package add`",
             project.name
         );
     }
@@ -600,7 +600,7 @@ pub(super) async fn install(
     match outcome {
         Ok(outcome) => {
             clusters_changed(state);
-            let retry = format!("`oneclient cluster {} modpack repair`", outcome.cluster.id);
+            let retry = format!("`oneforalllauncher cluster {} modpack repair`", outcome.cluster.id);
             let cluster_id = outcome.cluster.id;
             report(
                 state,
@@ -620,7 +620,7 @@ pub(super) async fn install(
             match removed {
                 Ok(()) => bail!("{err:#}, the unfinished cluster was removed"),
                 Err(_) => bail!(
-                    "{err:#}, finish it with `oneclient cluster {} modpack repair`",
+                    "{err:#}, finish it with `oneforalllauncher cluster {} modpack repair`",
                     cluster.id
                 ),
             }
@@ -742,7 +742,7 @@ async fn add(
     clusters_changed(state);
     let outcome = outcome?;
 
-    let retry = "the same `oneclient modpack add` command again";
+    let retry = "the same `oneforalllauncher modpack add` command again";
     let reported = report(
         state,
         outcome,

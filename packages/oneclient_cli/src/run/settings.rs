@@ -399,7 +399,7 @@ pub(super) async fn run(
             let key = normalize(&key);
             let value = fields
                 .get(&key)
-                .with_context(|| format!("no setting \"{key}\", see `oneclient config list`"))?;
+                .with_context(|| format!("no setting \"{key}\", see `oneforalllauncher config list`"))?;
             out.line(render(&masked(&key, value)));
             Ok(())
         }
@@ -458,10 +458,10 @@ async fn change(
 
 fn ensure_changeable(fields: &serde_json::Map<String, Value>, key: &str) -> anyhow::Result<()> {
     if let Some((_, command)) = OWNED.iter().find(|(owned, _)| *owned == key) {
-        bail!("{key} is changed with `oneclient {command}`");
+        bail!("{key} is changed with `oneforalllauncher {command}`");
     }
     if !fields.contains_key(key) || HIDDEN.contains(&key) {
-        bail!("no setting \"{key}\", see `oneclient config list`");
+        bail!("no setting \"{key}\", see `oneforalllauncher config list`");
     }
     Ok(())
 }
@@ -547,7 +547,7 @@ pub(super) async fn cluster(
         && *key == GameKey::Gpu
     {
         bail!(
-            "the GPU is the same for every cluster, change it with `oneclient config game set gpu`"
+            "the GPU is the same for every cluster, change it with `oneforalllauncher config game set gpu`"
         );
     }
     match command {

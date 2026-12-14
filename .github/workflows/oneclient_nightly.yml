@@ -28,7 +28,6 @@ env:
 
 jobs:
   verify-agent:
-    if: github.ref == 'refs/heads/oneforall-plus'
     permissions:
       contents: read
       attestations: read
@@ -36,7 +35,6 @@ jobs:
 
   build:
     needs: verify-agent
-    if: ${{ !cancelled() && (needs.verify-agent.result == 'success' || needs.verify-agent.result == 'skipped') }}
     permissions:
       contents: read
     strategy:
@@ -183,13 +181,12 @@ jobs:
             export CARGO_TARGET_DIR=T:/target
           fi
           if [ -n "${{ matrix.target }}" ]; then
-            cargo build --locked --release --bin oneforall_app --target ${{ matrix.target }}
+            cargo build --locked --release --bin oneforall_app --bin oneforalllauncher --target ${{ matrix.target }}
           else
-            cargo build --locked --release --bin oneforall_app
+            cargo build --locked --release --bin oneforall_app --bin oneforalllauncher
           fi
 
-      - name: Confirm the verified agent is embedded in the launcher
-        if: needs.verify-agent.result == 'success'
+      - name: Confirm the verified agent is embedded in both executables
         env:
           BUILD_TARGET: ${{ matrix.target }}
         shell: bash
@@ -201,12 +198,13 @@ jobs:
 
           target = os.environ.get("BUILD_TARGET", "")
           target_dir = Path("T:/target") if target == "aarch64-pc-windows-msvc" else Path("target")
-          executable = "oneforall_app.exe" if os.name == "nt" else "oneforall_app"
-          binary = target_dir / target / "release" / executable
+          suffix = ".exe" if os.name == "nt" else ""
           jar = Path(os.environ["ONEFORALL_BUNDLED_EOS_JAR"]).read_bytes()
-          with binary.open("rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
-              if data.find(jar) < 0:
-                  raise SystemExit("launcher does not contain the CI-built EOS agent")
+          for executable in ("oneforall_app", "oneforalllauncher"):
+              binary = target_dir / target / "release" / (executable + suffix)
+              with binary.open("rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
+                  if data.find(jar) < 0:
+                      raise SystemExit(f"{executable} does not contain the CI-built EOS agent")
           PYCODE
 
       - name: (macOS) Verify deployment target
@@ -380,6 +378,7 @@ jobs:
           ext=""
           [ -e "$bin.exe" ] && ext=".exe"
           cp "$bin$ext" "dist/oneforall_app-${{ matrix.os_key }}-${{ matrix.arch }}$ext"
+          cp "${{ steps.outdir.outputs.dir }}/oneforalllauncher$ext" "dist/OneForAllLauncher_nightly_${{ matrix.os_key }}_${{ matrix.arch }}_cli$ext"
           if [ -z "$(ls -A dist)" ]; then
             echo "::error::No installers found in ${{ steps.outdir.outputs.dir }}"
             exit 1
@@ -390,6 +389,14 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           path: dist/oneforall_app-${{ matrix.os_key }}-${{ matrix.arch }}*
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload standalone CLI
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          path: dist/OneForAllLauncher_nightly_${{ matrix.os_key }}_${{ matrix.arch }}_cli*
           archive: false
           if-no-files-found: error
           retention-days: 14

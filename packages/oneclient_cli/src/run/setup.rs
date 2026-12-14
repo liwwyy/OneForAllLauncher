@@ -88,7 +88,7 @@ pub fn is_set_up() -> bool {
 pub async fn prepare_setup(args: &SetupArgs) -> anyhow::Result<()> {
     if is_set_up() {
         if args.data_dir.is_some() {
-            bail!("OneClient is already set up, move its data with `oneclient storage move`");
+            bail!("OneClient is already set up, move its data with `oneforalllauncher storage move`");
         }
         return Ok(());
     }
@@ -140,7 +140,7 @@ pub(super) async fn run(
             .sum();
         if found > 0 {
             out.line(format!(
-                "Found {found} instances in other launchers, see `oneclient import detect` to bring them over"
+                "Found {found} instances in other launchers, see `oneforalllauncher import detect` to bring them over"
             ));
         }
     }
@@ -182,7 +182,7 @@ pub(super) async fn run(
     .await?;
 
     out.line(format!(
-        "{} OneClient is ready with {} clusters, play one with `oneclient cluster <cluster> launch`",
+        "{} OneClient is ready with {} clusters, play one with `oneforalllauncher cluster <cluster> launch`",
         good("✓"),
         state.clusters.list().await?.len()
     ));
@@ -200,7 +200,7 @@ async fn terms(state: &LauncherState, accept: bool, out: &Output) -> anyhow::Res
             let prompt = Prompt::new(
             "Terms of service",
             format!(
-                "Read them at {} or with `oneclient terms show`. Declining turns off Polyfrost's online services.",
+                "Read them at {} or with `oneforalllauncher terms show`. Declining turns off Polyfrost's online services.",
                 document.terms_url()
             ),
         )
@@ -356,7 +356,7 @@ pub(super) async fn import_command(
                     })
                     .collect();
                 out.line(table(&["FOLDER", "MINECRAFT", "LOADER"], &rows));
-                out.line(dim("Bring one over with `oneclient import run <folder>`\n"));
+                out.line(dim("Bring one over with `oneforalllauncher import run <folder>`\n"));
             }
             for detection in detections(from).await? {
                 any = true;
@@ -385,7 +385,7 @@ pub(super) async fn import_command(
                     .collect();
                 out.line(table(&["INSTANCE", "MINECRAFT", "LOADER", "ID"], &rows));
                 out.line(dim(
-                    "Bring one over with `oneclient import instance <name>`\n",
+                    "Bring one over with `oneforalllauncher import instance <name>`\n",
                 ));
             }
             if !any {
@@ -410,7 +410,7 @@ pub(super) async fn import_command(
                 .collect();
             let picked = match found.as_slice() {
                 [only] => only.clone(),
-                [] => bail!("no instance named \"{instance}\", see `oneclient import detect`"),
+                [] => bail!("no instance named \"{instance}\", see `oneforalllauncher import detect`"),
                 many => bail!(
                     "\"{instance}\" matches {} instances, use its id: {}",
                     many.len(),

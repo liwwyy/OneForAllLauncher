@@ -1,3 +1,11 @@
+## OneForAllLauncher 2.15.0 — upstream OneClient 2.15.0
+
+- Sign into OneForAll during setup or from Account Settings using your browser or a Drasl Minecraft Token. Use the Wardrobe to change your skin, equip an approved cape, and save outfits.
+- Launch supported Minecraft instances with OneForAll Plus. The launcher configures the Plus backend and includes the signed EOS agent for multiplayer.
+- Download the standalone CLI to manage instances, launch Minecraft, and run commands with or without the launcher window open.
+- Update to OneClient 2.15.0 with environment-variable settings and fixes for bundle updates and Minecraft launches on Wayland.
+- If you tested the OneForAll Plus beta, sign into your OneForAll account again after upgrading. Downgrading with the same config directory is unsupported.
+
 ## OneForAllLauncher 2.14.1 — upstream OneClient 2.14.1
 
 - Offer the last account used for an instance, including offline, Ely.by and custom accounts. In-game switches leave the running launcher's selection unchanged.

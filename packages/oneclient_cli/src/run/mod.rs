@@ -72,7 +72,7 @@ async fn dispatch(
         Command::GameSettings(command) => settings::global(state, command, out).await,
         Command::Storage(command) => storage::run(host, state, command, out).await,
         Command::Recovery(_) => {
-            bail!("close OneClient and other oneclient commands first, the database is open")
+            bail!("close OneClient and other oneforalllauncher commands first, the database is open")
         }
         Command::Terms { action } => {
             about::terms(state, action.unwrap_or(crate::TermsCommand::Show), out).await
@@ -162,9 +162,9 @@ fn match_cluster<'a>(
     match matches.as_slice() {
         [only] => Ok(only),
         [] if exact_only => bail!(
-            "no cluster has the id, folder name or exact name \"{query}\", see `oneclient clusters list`"
+            "no cluster has the id, folder name or exact name \"{query}\", see `oneforalllauncher clusters list`"
         ),
-        [] => bail!("no cluster matches \"{query}\", see `oneclient clusters list`"),
+        [] => bail!("no cluster matches \"{query}\", see `oneforalllauncher clusters list`"),
         many => bail!(
             "\"{query}\" matches {} clusters, pick one by its id or folder name: {}",
             many.len(),
@@ -181,10 +181,23 @@ pub(crate) async fn find_account(
     query: &str,
 ) -> anyhow::Result<oneclient_auth::MinecraftAccount> {
     let accounts = state.auth.list_accounts().await;
-    accounts
+    if let Ok(id) = uuid::Uuid::parse_str(query)
+        && let Some(account) = accounts.iter().find(|account| account.id == id)
+    {
+        return Ok(account.clone());
+    }
+    let mut matches = accounts
         .into_iter()
-        .find(|a| a.username.eq_ignore_ascii_case(query) || a.id.to_string() == query)
-        .with_context(|| format!("no account named \"{query}\", see `oneclient account list`"))
+        .filter(|account| account.username.eq_ignore_ascii_case(query));
+    let account = matches
+        .next()
+        .with_context(|| format!("no account named \"{query}\", see `oneforalllauncher account list`"))?;
+    if matches.next().is_some() {
+        bail!(
+            "multiple accounts are named \"{query}\". Use the account UUID from `oneforalllauncher account list`"
+        );
+    }
+    Ok(account)
 }
 
 pub(crate) fn end_progress(state: &LauncherState, session_id: uuid::Uuid) {

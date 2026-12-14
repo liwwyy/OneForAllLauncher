@@ -11,7 +11,7 @@ homepage.workspace = true
 authors.workspace = true
 
 [[bin]]
-name = "oneclient"
+name = "oneforalllauncher"
 path = "src/bin/oneclient/main.rs"
 
 [dependencies]

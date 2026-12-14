@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use clap::Subcommand;
+use oneclient_auth::AccountKind;
 use oneclient_core::LauncherState;
 use serde::{Deserialize, Serialize};
 
@@ -42,7 +43,7 @@ pub(super) async fn run(
         AccountCommand::List => {
             let accounts = state.auth.list_accounts().await;
             if accounts.is_empty() {
-                out.line("No accounts yet, add one with `oneclient account login`");
+                out.line("No accounts yet, add one with `oneforalllauncher account login`");
                 return Ok(());
             }
             let default = state.auth.default_account().await.ok().flatten();
@@ -56,11 +57,14 @@ pub(super) async fn run(
                         } else {
                             account.username.clone()
                         },
-                        if account.is_offline() {
-                            "offline".to_string()
-                        } else {
-                            "microsoft".to_string()
-                        },
+                        match account.kind {
+                            AccountKind::Microsoft => "microsoft",
+                            AccountKind::Offline => "offline",
+                            AccountKind::Elyby => "ely.by",
+                            AccountKind::Custom => "custom",
+                            AccountKind::OneForAll => "oneforall",
+                        }
+                        .to_owned(),
                         dim(account.id),
                         if account.is_offline() {
                             String::new()

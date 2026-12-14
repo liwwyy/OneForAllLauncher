@@ -130,7 +130,7 @@ pub(super) async fn launch(
             );
         }
         if args.logs {
-            out.error("--logs is ignored while OneClient is open, see `oneclient cluster <cluster> log follow`");
+            out.error("--logs is ignored while OneClient is open, see `oneforalllauncher cluster <cluster> log follow`");
         }
         if !args.detach {
             out.error("OneClient runs the game, this command returns once it has started");
@@ -185,11 +185,11 @@ pub(super) async fn launch(
             .auth
             .default_account_for_launch()
             .await?
-            .context("add a Minecraft account first with `oneclient account login`")?,
+            .context("add a Minecraft account first with `oneforalllauncher account login`")?,
     };
     if account.needs_sign_in() {
         out.error(format!(
-            "{} is signed out and plays offline, sign in again with `oneclient account refresh {}` or `oneclient account login`",
+            "{} is signed out and plays offline, sign in again with `oneforalllauncher account refresh {}` or `oneforalllauncher account login`",
             account.username, account.username
         ));
     }

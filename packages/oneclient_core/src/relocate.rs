@@ -49,6 +49,7 @@ const CONFIG_NAMES: &[&str] = &[
     "logs",
     "ipc.sock",
     paths::IPC_LOCK,
+    // Keep legacy beta credentials out of shared game libraries.
     "oneforall-auth.json",
     "oneforall-settings.json",
     "oneforall-eos-agent-cache",

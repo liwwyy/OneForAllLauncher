@@ -214,9 +214,9 @@ jobs:
             export CARGO_TARGET_DIR=T:/target
           fi
           if [ -n "${{ matrix.target }}" ]; then
-            cargo build --locked --release --bin oneforall_app --target ${{ matrix.target }}
+            cargo build --locked --release --bin oneforall_app --bin oneforalllauncher --target ${{ matrix.target }}
           else
-            cargo build --locked --release --bin oneforall_app
+            cargo build --locked --release --bin oneforall_app --bin oneforalllauncher
           fi
 
       - name: (macOS) Verify deployment target
@@ -385,6 +385,9 @@ jobs:
             [ "${#apps[@]}" -eq 1 ]
             tar -czf "dist/$prefix.app.tar.gz" -C "$OUT_DIR" "$(basename "${apps[0]}")"
           fi
+          cli_ext=""
+          if [ "$OS_KEY" = windows ]; then cli_ext=".exe"; fi
+          cp "$OUT_DIR/oneforalllauncher$cli_ext" "dist/${prefix}_cli$cli_ext"
           # Updater signatures are applied in the publish job after collecting final packages.
           ls -lh dist
 
@@ -466,6 +469,9 @@ jobs:
           set -euo pipefail
           for suffix in windows_x86_64.exe windows_aarch64.exe linux_x86_64.deb linux_x86_64.rpm linux_x86_64.AppImage linux_x86_64.flatpak darwin_aarch64.dmg darwin_aarch64.app.tar.gz darwin_x86_64.dmg darwin_x86_64.app.tar.gz; do
             test -s "dist/OneForAllLauncher_${VERSION}_${suffix}"
+          done
+          for cli in linux_x86_64_cli darwin_aarch64_cli darwin_x86_64_cli windows_x86_64_cli.exe windows_aarch64_cli.exe; do
+            test -s "dist/OneForAllLauncher_${VERSION}_$cli"
           done
           (cd dist && sha256sum * > SHA256SUMS.txt)
           python3 distribution/release_notes.py "$VERSION" > notes.md

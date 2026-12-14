@@ -36,10 +36,10 @@ pub use run::{Host, run};
 
 #[derive(Debug, Default, Clone, Parser)]
 #[command(
-    name = "oneclient",
+    name = "oneforalllauncher",
     version,
-    about = "Control OneClient from the command line",
-    after_help = "Commands run inside OneClient when it is open, and on their own otherwise."
+    about = "Control OneForAllLauncher from the command line",
+    after_help = "Commands run inside OneForAllLauncher when it is open, and on their own otherwise."
 )]
 pub struct Cli {
     /// Launch a cluster by its folder name
@@ -50,7 +50,7 @@ pub struct Cli {
     #[arg(long, value_name = "CODE", allow_hyphen_values = true)]
     pub share: Option<String>,
 
-    /// A oneclient://launch/<folder> or oneclient://share/<code> link
+    /// A OneForAll launch or share link
     #[arg(value_name = "URL", hide = true)]
     pub url: Option<String>,
 
@@ -65,13 +65,15 @@ pub struct Cli {
 impl Cli {
     pub fn parse_lenient(args: impl IntoIterator<Item = String>) -> Self {
         let mut after_flag = false;
-        let args = std::iter::once("oneclient".to_string()).chain(args.into_iter().filter(|arg| {
-            let keep = after_flag
-                || !arg.starts_with('-')
-                || matches!(arg.split('=').next(), Some("--launch" | "--share"));
-            after_flag = !after_flag && matches!(arg.as_str(), "--launch" | "--share");
-            keep
-        }));
+        let args = std::iter::once("oneforalllauncher".to_string()).chain(args.into_iter().filter(
+            |arg| {
+                let keep = after_flag
+                    || !arg.starts_with('-')
+                    || matches!(arg.split('=').next(), Some("--launch" | "--share"));
+                after_flag = !after_flag && matches!(arg.as_str(), "--launch" | "--share");
+                keep
+            },
+        ));
         Self::command()
             .ignore_errors(true)
             .try_get_matches_from(args)
@@ -127,11 +129,12 @@ impl Cli {
             let mut cmd = cmd;
             if depth >= 2 {
                 let usage = built.clone().render_usage().to_string();
-                cmd = cmd.override_usage(usage.trim_start_matches("Usage: ").replacen(
-                    "oneclient cluster ",
-                    "oneclient cluster <CLUSTER> ",
-                    1,
-                ));
+                let usage = usage.trim_start_matches("Usage: ");
+                if let Some(tail) = usage.strip_prefix("oneforalllauncher cluster ")
+                    && !tail.starts_with("<CLUSTER> ")
+                {
+                    cmd = cmd.override_usage(format!("oneforalllauncher cluster <CLUSTER> {tail}"));
+                }
             }
             for sub in built
                 .get_subcommands()
@@ -622,12 +625,19 @@ mod tests {
                 .to_string()
         };
         assert!(
-            usage(&["oneclient", "cluster", "X", "bisect", "start", "--help"])
-                .contains("oneclient cluster <CLUSTER> bisect start")
+            usage(&[
+                "oneforalllauncher",
+                "cluster",
+                "X",
+                "bisect",
+                "start",
+                "--help"
+            ])
+            .contains("oneforalllauncher cluster <CLUSTER> bisect start")
         );
         assert!(
             usage(&[
-                "oneclient",
+                "oneforalllauncher",
                 "cluster",
                 "X",
                 "world",
@@ -635,18 +645,27 @@ mod tests {
                 "add",
                 "--bogus"
             ])
-            .contains("oneclient cluster <CLUSTER> world datapack add")
+            .contains("oneforalllauncher cluster <CLUSTER> world datapack add")
         );
         assert!(
-            usage(&["oneclient", "cluster", "--help"])
-                .contains("oneclient cluster [OPTIONS] <CLUSTER> <COMMAND>")
+            usage(&["oneforalllauncher", "cluster", "--help"])
+                .contains("oneforalllauncher cluster [OPTIONS] <CLUSTER> <COMMAND>")
         );
+    }
+
+    #[test]
+    fn shortcut_usage_lists_the_cluster_once() {
+        let help = Cli::full_command()
+            .try_get_matches_from(["oneforalllauncher", "cluster", "X", "shortcut", "--help"])
+            .unwrap_err()
+            .to_string();
+        assert!(help.contains("Usage: oneforalllauncher cluster <CLUSTER> shortcut [OPTIONS]"));
     }
 
     #[test]
     fn only_changes_ask_the_app_to_refresh() {
         let command = |args: &[&str]| {
-            Cli::try_parse_from(std::iter::once("oneclient").chain(args.iter().copied()))
+            Cli::try_parse_from(std::iter::once("oneforalllauncher").chain(args.iter().copied()))
                 .unwrap()
                 .command
                 .unwrap()
@@ -665,7 +684,7 @@ mod tests {
     #[test]
     fn importing_from_minecraft_needs_no_files_and_takes_none() {
         let strict = |args: &[&str]| {
-            Cli::try_parse_from(std::iter::once("oneclient").chain(args.iter().copied()))
+            Cli::try_parse_from(std::iter::once("oneforalllauncher").chain(args.iter().copied()))
         };
 
         let from_minecraft = strict(&[

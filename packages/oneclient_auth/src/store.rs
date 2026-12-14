@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::path::Path;
 
 use uuid::Uuid;
 
@@ -9,134 +8,40 @@ use crate::data::{AccountKind, MinecraftAccount};
 use crate::error::{AuthError, AuthResult};
 use crate::offline::{offline_account, validate_offline_username_with_override};
 
-const ONEFORALL_AUTH_FILE: &str = "oneforall-auth.json";
-
 #[derive(Debug, serde::Serialize, serde::Deserialize, Default)]
 pub struct CredentialsStore {
     pub users: HashMap<Uuid, MinecraftAccount>,
     pub default_user: Option<Uuid>,
-    #[serde(skip)]
-    stable_default_user: Option<Uuid>,
-}
-
-#[derive(serde::Serialize)]
-struct StoredCredentials<'a> {
-    users: HashMap<Uuid, &'a MinecraftAccount>,
-    default_user: Option<Uuid>,
 }
 
 impl CredentialsStore {
     #[tracing::instrument(level = "debug")]
     pub async fn load() -> AuthResult<Self> {
-        Ok(Self::load_at(&paths::auth_file()?).await)
-    }
-
-    async fn load_at(path: &Path) -> Self {
-        let mut store = Self::read_file(path).await;
-        store.users.retain(|_, account| !account.is_oneforall());
-        store.stable_default_user = store.default_user;
-
-        let provider = Self::read_file(&path.with_file_name(ONEFORALL_AUTH_FILE)).await;
-        for (id, account) in provider.users {
-            if account.is_oneforall() && account.id == id {
-                store.users.entry(id).or_insert(account);
-            }
-        }
-        if let Some(id) = provider.default_user
-            && store
-                .users
-                .get(&id)
-                .is_some_and(MinecraftAccount::is_oneforall)
-        {
-            store.default_user = Some(id);
-        }
-        store
-    }
-
-    async fn read_file(path: &Path) -> Self {
+        let path = paths::auth_file()?;
         if !path.exists() {
-            return Self::default();
+            return Ok(Self::default());
         }
 
         // Older builds left the file readable by everyone
-        if let Err(err) = polyio::set_owner_only(path) {
+        if let Err(err) = polyio::set_owner_only(&path) {
             tracing::warn!("failed to restrict the auth file to its owner: {err}");
         }
 
-        match polyio::read_json(path).await {
-            Ok(store) => store,
+        match polyio::read_json(&path).await {
+            Ok(store) => Ok(store),
             Err(_) => {
                 tracing::warn!("failed to read launcher credentials");
-                Self::default()
+                Ok(Self::default())
             }
         }
     }
 
     #[tracing::instrument(level = "debug", skip_all)]
     pub async fn save(&self) -> AuthResult<()> {
-        self.save_at(&paths::auth_file()?).await
-    }
+        let path = paths::auth_file()?;
 
-    async fn save_at(&self, path: &Path) -> AuthResult<()> {
-        self.save_partition(path, false).await?;
-        if self.users.values().any(MinecraftAccount::is_oneforall) {
-            self.save_partition(path, true).await?;
-        }
+        polyio::write_json_atomic_private(&path, self).await?;
         Ok(())
-    }
-
-    async fn save_partition(&self, stable_path: &Path, oneforall: bool) -> AuthResult<()> {
-        let users: HashMap<_, _> = self
-            .users
-            .iter()
-            .filter(|(_, account)| account.is_oneforall() == oneforall)
-            .map(|(&id, account)| (id, account))
-            .collect();
-        let default_user = match (oneforall, self.oneforall_is_selected()) {
-            (true, true) | (false, false) => self.default_user,
-            (true, false) => None,
-            (false, true) => self.stable_default_user,
-        }
-        .filter(|id| users.contains_key(id));
-        let provider_path = stable_path.with_file_name(ONEFORALL_AUTH_FILE);
-        let path = if oneforall {
-            if users.is_empty() && !provider_path.exists() {
-                return Ok(());
-            }
-            &provider_path
-        } else {
-            stable_path
-        };
-        polyio::write_json_atomic_private(
-            path,
-            &StoredCredentials {
-                users,
-                default_user,
-            },
-        )
-        .await?;
-        Ok(())
-    }
-
-    async fn save_account_partition(&self, kind: AccountKind) -> AuthResult<()> {
-        self.save_partition(&paths::auth_file()?, kind == AccountKind::OneForAll)
-            .await
-    }
-
-    fn select_default(&mut self, id: Option<Uuid>) {
-        self.default_user = id;
-        if id
-            .and_then(|id| self.users.get(&id))
-            .is_none_or(|account| !account.is_oneforall())
-        {
-            self.stable_default_user = id;
-        }
-    }
-
-    fn oneforall_is_selected(&self) -> bool {
-        self.default_user
-            .and_then(|id| self.users.get(&id))
-            .is_some_and(MinecraftAccount::is_oneforall)
     }
 
     pub fn has_microsoft_account(&self) -> bool {
@@ -159,10 +64,10 @@ impl CredentialsStore {
         self.users.insert(account.id, account.clone());
 
         if self.default_user.is_none() {
-            self.select_default(Some(account.id));
+            self.default_user = Some(account.id);
         }
 
-        self.save_account_partition(account.kind).await?;
+        self.save().await?;
         tracing::debug!("committed account to credentials store");
         Ok(account)
     }
@@ -186,7 +91,6 @@ impl CredentialsStore {
             account.id = existing.id;
             account.profile_id = existing.profile_id;
         } else if account.is_oneforall() || self.users.contains_key(&account.id) {
-            // The stable launcher can independently add this game UUID later.
             // Keep the OneForAll launcher entry distinct from the game profile.
             account.profile_id = Some(game_id);
             loop {
@@ -208,7 +112,7 @@ impl CredentialsStore {
         username: String,
     ) -> AuthResult<MinecraftAccount> {
         let account = self.insert_offline_account(username, false)?;
-        self.save_account_partition(account.kind).await?;
+        self.save().await?;
         Ok(account)
     }
 
@@ -226,7 +130,7 @@ impl CredentialsStore {
         allow_invalid: bool,
     ) -> AuthResult<MinecraftAccount> {
         let account = self.insert_offline_account(username, allow_invalid)?;
-        self.save_account_partition(account.kind).await?;
+        self.save().await?;
         Ok(account)
     }
 
@@ -248,16 +152,15 @@ impl CredentialsStore {
         let account = self.prepare_account(offline_account(username))?;
         self.users.insert(account.id, account.clone());
         if self.default_user.is_none() {
-            self.select_default(Some(account.id));
+            self.default_user = Some(account.id);
         }
         Ok(account)
     }
 
     #[tracing::instrument(level = "debug", skip_all, fields(%account.id))]
     pub async fn commit_refreshed_account(&mut self, account: MinecraftAccount) -> AuthResult<()> {
-        let kind = account.kind;
         self.users.insert(account.id, account);
-        self.save_account_partition(kind).await?;
+        self.save().await?;
         tracing::debug!("stored refreshed account");
         Ok(())
     }
@@ -273,8 +176,7 @@ impl CredentialsStore {
 
         account.signed_out = true;
         account.access_token.clear();
-        let kind = account.kind;
-        self.save_account_partition(kind).await?;
+        self.save().await?;
         Ok(())
     }
 
@@ -288,33 +190,20 @@ impl CredentialsStore {
 
         account.refresh_token = "oneclient-debug-invalid-refresh-token".to_string();
         account.expires = chrono::DateTime::UNIX_EPOCH;
-        let kind = account.kind;
-        self.save_account_partition(kind).await?;
+        self.save().await?;
         Ok(())
     }
 
     #[tracing::instrument(level = "debug", skip(self), fields(%id))]
     pub async fn remove_account(&mut self, id: Uuid) -> AuthResult<Option<MinecraftAccount>> {
-        let Some(removed) = self.users.remove(&id) else {
-            return Ok(None);
-        };
-        let removed_selection = self.default_user == Some(id);
-        if self.stable_default_user == Some(id) {
-            self.stable_default_user = None;
+        let removed = self.users.remove(&id);
+
+        if self.default_user == Some(id) {
+            self.default_user = self.users.keys().copied().next();
         }
 
-        if removed_selection {
-            self.select_default(
-                self.stable_default_user
-                    .or_else(|| self.users.keys().copied().next()),
-            );
-        }
-        self.save_account_partition(removed.kind).await?;
-        if removed_selection && !removed.is_oneforall() && self.oneforall_is_selected() {
-            self.save_account_partition(AccountKind::OneForAll).await?;
-        }
-
-        Ok(Some(removed))
+        self.save().await?;
+        Ok(removed)
     }
 
     #[tracing::instrument(level = "debug", skip(self), fields(?id))]
@@ -325,17 +214,9 @@ impl CredentialsStore {
             return Err(AuthError::AccountNotFound(id));
         }
 
-        if id.is_none() && self.oneforall_is_selected() {
-            self.default_user = None;
-            return self.save_account_partition(AccountKind::OneForAll).await;
-        }
-
-        self.select_default(id);
-        if self.oneforall_is_selected() {
-            self.save_account_partition(AccountKind::OneForAll).await
-        } else {
-            self.save().await
-        }
+        self.default_user = id;
+        self.save().await?;
+        Ok(())
     }
 
     #[tracing::instrument(level = "debug", skip_all)]
@@ -353,7 +234,8 @@ impl CredentialsStore {
         }
 
         if self.default_user != Some(id) {
-            self.set_default_user(Some(id)).await?;
+            self.default_user = Some(id);
+            self.save().await?;
         }
 
         Ok(Some(id))

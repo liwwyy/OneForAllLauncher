@@ -157,7 +157,7 @@ pub(super) fn info(out: &Output) -> anyhow::Result<()> {
 
     let lines = [
         format!(
-            "OneClient v{} ({})",
+            "OneForAllLauncher v{} ({})",
             env!("CARGO_PKG_VERSION"),
             if cfg!(debug_assertions) {
                 "debug"
@@ -178,7 +178,7 @@ pub(super) fn info(out: &Output) -> anyhow::Result<()> {
 pub(super) async fn update(host: Host, out: &Output) -> anyhow::Result<()> {
     if host == Host::Gui {
         ipc::send(IpcCommand::CheckUpdate);
-        out.line("OneClient is checking for updates and will offer to install one");
+        out.line("OneForAllLauncher is checking for updates and will offer to install one");
         return Ok(());
     }
 
@@ -186,18 +186,18 @@ pub(super) async fn update(host: Host, out: &Output) -> anyhow::Result<()> {
     match found {
         Some(update) => {
             out.line(format!(
-                "{} OneClient {} is out, you have {}",
+                "{} OneForAllLauncher {} is out, you have {}",
                 good("Update:"),
                 update.version,
                 env!("CARGO_PKG_VERSION")
             ));
             out.line(format!(
-                "Open OneClient to install it, or download it from {}",
+                "Download the updated CLI or launcher from {}",
                 accent(crate::update::RELEASES_URL)
             ));
         }
         None => out.line(format!(
-            "OneClient {} is up to date",
+            "OneForAllLauncher {} is up to date",
             env!("CARGO_PKG_VERSION")
         )),
     }

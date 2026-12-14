@@ -1,4 +1,4 @@
-//! The real `oneclient` binary against a stand-in for the open app: this
+//! The real `oneforalllauncher` binary against a stand-in for the open app: this
 //! test process owns the socket the way the app does and answers what the
 //! binary forwards, so the wire, the exit codes and the output are the real ones
 #![cfg(unix)]
@@ -34,7 +34,7 @@ fn scratch_home() -> PathBuf {
 }
 
 async fn cli(home: &PathBuf, args: &[&str]) -> Finished {
-    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_oneclient"));
+    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_oneforalllauncher"));
     command
         .args(args)
         .env("HOME", home)
@@ -125,7 +125,7 @@ async fn commands_run_in_the_open_app() {
     let run = tokio::spawn({
         let home = home.clone();
         async move {
-            let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_oneclient"));
+            let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_oneforalllauncher"));
             command
                 .arg("ps")
                 .env("HOME", &home)

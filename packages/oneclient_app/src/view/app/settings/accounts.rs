@@ -90,7 +90,7 @@ fn hero(
     msa: MicrosoftLogin,
     elyby: ElybyLogin,
     custom: CustomLogin,
-    mut oneforall: CustomLogin,
+    oneforall: CustomLogin,
     offline: OfflineLogin,
 ) -> impl IntoElement {
     let microsoft_pending = msa.pending;
@@ -200,13 +200,7 @@ fn hero(
                                             t("fork.account.elyby.add")
                                         }),
                                 )
-                                .child(
-                                    Button::new()
-                                        .primary()
-                                        .on_press(move |_| oneforall.open_configured_oneforall())
-                                        .child(Icon::new(IconType::OneForAll).size(16.))
-                                    .text("Sign into OneForAll"),
-                                )
+                                .child(oneforall.oneforall_button(16.))
                                 .child(
                                     Button::new()
                                         .secondary()

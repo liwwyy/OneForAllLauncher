@@ -45,7 +45,7 @@ pub enum ShareCommand {
         #[arg(skip)]
         cluster: String,
     },
-    /// Import a shared cluster by its code or link, see `oneclient import`
+    /// Import a shared cluster by its code or link, see `oneforalllauncher import`
     #[command(skip)]
     Import {
         code: String,
@@ -237,7 +237,7 @@ pub(super) async fn run(
             .await;
             match linked {
                 Ok(_) => out.line(dim(format!(
-                    "It follows {}, bring in its updates with `oneclient cluster {cluster_id} share pull`",
+                    "It follows {}, bring in its updates with `oneforalllauncher cluster {cluster_id} share pull`",
                     fetched.code.pretty()
                 ))),
                 Err(err) => out.error(warn(format!(
@@ -438,7 +438,7 @@ async fn status(
     let link = links.find(cluster.id).await?;
     if owned.is_none() && link.is_none() {
         out.line(format!(
-            "{} is not shared, share it with `oneclient cluster {} share publish`",
+            "{} is not shared, share it with `oneforalllauncher cluster {} share publish`",
             cluster.name, cluster.id
         ));
         return Ok(());
@@ -465,16 +465,16 @@ async fn status(
                 )));
                 if status.behind {
                     out.line(warn(
-                        "  Someone updated the share since, bring it in with `oneclient cluster <cluster> share pull` first",
+                        "  Someone updated the share since, bring it in with `oneforalllauncher cluster <cluster> share pull` first",
                     ));
                 }
                 match (status.content_changed, status.settings_changed) {
                     (false, false) => out.line(good("  Up to date")),
                     (true, _) => out.line(warn(
-                        "  The cluster changed since it was shared, send it with `oneclient cluster <cluster> share publish`",
+                        "  The cluster changed since it was shared, send it with `oneforalllauncher cluster <cluster> share publish`",
                     )),
                     (false, true) => out.line(warn(
-                        "  Its settings changed since it was shared, send them with `oneclient cluster <cluster> share publish --settings-only`",
+                        "  Its settings changed since it was shared, send them with `oneforalllauncher cluster <cluster> share publish --settings-only`",
                     )),
                 }
             }
@@ -493,7 +493,7 @@ async fn status(
         match sharing::check_update(store, &links, cluster.id).await {
             Ok(Some(ShareUpdate::Available { changes, .. })) => {
                 out.line(warn(format!(
-                    "  An update is out, bring it in with `oneclient cluster {} share pull`",
+                    "  An update is out, bring it in with `oneforalllauncher cluster {} share pull`",
                     cluster.id
                 )));
                 for line in changes.describe() {
@@ -621,7 +621,7 @@ async fn owned_code(
         .await?
         .with_context(|| {
             format!(
-                "{} is not shared by you, share it with `oneclient cluster {} share publish`",
+                "{} is not shared by you, share it with `oneforalllauncher cluster {} share publish`",
                 cluster.name, cluster.id
             )
         })?
@@ -668,7 +668,7 @@ async fn cloud_command(
             }
             if rows.is_empty() {
                 out.line(
-                    "No clusters sync to the cloud, start with `oneclient cluster <cluster> share cloud enable`",
+                    "No clusters sync to the cloud, start with `oneforalllauncher cluster <cluster> share cloud enable`",
                 );
                 return Ok(());
             }
@@ -741,7 +741,7 @@ async fn cloud_command(
             if !conflicts.is_empty() {
                 any = true;
                 out.error(warn(format!(
-                    "Changed here and on another computer, pick a copy with `oneclient cluster <cluster> share cloud resolve`: {conflicts}"
+                    "Changed here and on another computer, pick a copy with `oneforalllauncher cluster <cluster> share cloud resolve`: {conflicts}"
                 )));
             }
             for (_, message) in &report.failed {
@@ -797,7 +797,7 @@ async fn cloud_command(
                     .collect();
             if let Some(unknown) = paths.iter().find(|path| !known.contains(path)) {
                 bail!(
-                    "{} has no settings file {unknown}, see `oneclient cluster {} setting-files`",
+                    "{} has no settings file {unknown}, see `oneforalllauncher cluster {} setting-files`",
                     cluster.name,
                     cluster.id
                 );
@@ -852,7 +852,7 @@ async fn report(state: &LauncherState, cluster: &Cluster, outcome: SyncOutcome, 
             bold(name_of(copy_cluster_id).await)
         )),
         SyncOutcome::Conflict { .. } => out.error(warn(format!(
-            "{} changed here and on another computer, pick a copy with `oneclient cluster {} share cloud resolve local|cloud|both`",
+            "{} changed here and on another computer, pick a copy with `oneforalllauncher cluster {} share cloud resolve local|cloud|both`",
             cluster.name, cluster.id
         ))),
         SyncOutcome::RemovedFromCloud => out.line(format!(

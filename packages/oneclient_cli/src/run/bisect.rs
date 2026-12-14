@@ -91,7 +91,7 @@ pub(super) async fn run(
                 None => out.line(format!(
                     "No problem mod search is running for {}, start one with {}",
                     cluster.name,
-                    accent(format!("oneclient cluster {} bisect start", cluster.id))
+                    accent(format!("oneforalllauncher cluster {} bisect start", cluster.id))
                 )),
             }
             Ok(())
@@ -306,7 +306,7 @@ fn print(state: &LauncherState, cluster: &Cluster, status: &BisectStatus, out: &
         .collect();
     out.line(table(&["MOD", "ROLE"], &rows));
 
-    let cli = |args: &str| accent(format!("oneclient cluster {} bisect {args}", cluster.id));
+    let cli = |args: &str| accent(format!("oneforalllauncher cluster {} bisect {args}", cluster.id));
     if game_active {
         return;
     }
@@ -353,7 +353,7 @@ fn print(state: &LauncherState, cluster: &Cluster, status: &BisectStatus, out: &
     } else {
         format!(
             "Launch it with {}, then answer once the game has closed",
-            accent(format!("oneclient cluster {} launch", cluster.id))
+            accent(format!("oneforalllauncher cluster {} launch", cluster.id))
         )
     };
     out.line(dim(next));

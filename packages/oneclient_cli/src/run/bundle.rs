@@ -227,7 +227,7 @@ pub(super) async fn run(
                 cluster.name
             ));
             out.line(dim(
-                "This applies at the next launch, or now with `oneclient cluster <cluster> bundle update`",
+                "This applies at the next launch, or now with `oneforalllauncher cluster <cluster> bundle update`",
             ));
             Ok(())
         }
@@ -295,7 +295,7 @@ pub(super) async fn run(
             ));
             if waits {
                 out.line(dim(
-                    "This applies at the next launch, or now with `oneclient cluster <cluster> bundle update`",
+                    "This applies at the next launch, or now with `oneforalllauncher cluster <cluster> bundle update`",
                 ));
             }
             Ok(())

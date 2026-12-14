@@ -89,7 +89,16 @@ impl CustomLogin {
         visible.set(true);
     }
 
-    pub fn open_configured_oneforall(&mut self) {
+    pub fn oneforall_button(&self, icon_size: f32) -> Button {
+        let mut login = self.clone();
+        Button::new()
+            .primary()
+            .on_press(move |_| login.open_configured_oneforall())
+            .child(Icon::new(IconType::OneForAll).size(icon_size))
+            .text(t("fork.account.oneforall.sign_in"))
+    }
+
+    fn open_configured_oneforall(&mut self) {
         if *self.busy.peek() || *self.visible.peek() {
             return;
         }

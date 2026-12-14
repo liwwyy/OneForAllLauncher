@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context, bail};
@@ -106,7 +106,7 @@ pub enum ClusterCommand {
         #[arg(value_enum, default_value_t = Folder::Game)]
         folder: Folder,
     },
-    /// Show or change the cluster's game settings, the ones it does not set follow `oneclient config`
+    /// Show or change the cluster's game settings, the ones it does not set follow `oneforalllauncher config`
     #[command(name = "config")]
     Settings {
         #[arg(skip)]
@@ -269,7 +269,7 @@ impl ExportArgs {
             .collect();
         if let Some(unknown) = self.setting_files.iter().find(|path| !known.contains(path)) {
             bail!(
-                "{} has no settings file {unknown}, see `oneclient cluster {} setting-files`",
+                "{} has no settings file {unknown}, see `oneforalllauncher cluster {} setting-files`",
                 cluster.name,
                 cluster.id
             );
@@ -537,7 +537,7 @@ pub(super) async fn run(
                 && let oneclient_core::clusters::DirTarget::Shared(group) = &cluster.dir_target
             {
                 out.line(dim(format!(
-                    "It starts empty, bring the shared settings and worlds along with `oneclient cluster {} sync{} --worlds`",
+                    "It starts empty, bring the shared settings and worlds along with `oneforalllauncher cluster {} sync{} --worlds`",
                     cluster.id,
                     group
                         .as_deref()
@@ -579,7 +579,7 @@ pub(super) async fn run(
         ClusterCommand::Groups => {
             let groups = state.clusters.list_shared_groups().await?;
             if groups.is_empty() {
-                out.line("No shared folder groups, create one with `oneclient cluster <cluster> folder shared --group <name> --create`");
+                out.line("No shared folder groups, create one with `oneforalllauncher cluster <cluster> folder shared --group <name> --create`");
             }
             for group in groups {
                 out.line(group);
@@ -644,7 +644,7 @@ pub(super) async fn run(
             };
             if !available.contains(&version) {
                 bail!(
-                    "{} {version} is not available for Minecraft {}, see `oneclient versions {}`",
+                    "{} {version} is not available for Minecraft {}, see `oneforalllauncher versions {}`",
                     cluster.mc_loader,
                     cluster.mc_version,
                     cluster.mc_version
@@ -906,17 +906,38 @@ fn app_exe() -> anyhow::Result<PathBuf> {
     if let Some(exe) = shortcut::packaged_launcher_exe() {
         return Ok(exe);
     }
-    let name = if cfg!(windows) {
-        "oneclient_app.exe"
-    } else {
-        "oneclient_app"
-    };
-    let exe = std::env::current_exe()?
+    let cli = std::env::current_exe()?;
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let folders = cli
         .parent()
-        .map(|dir| dir.join(name))
-        .filter(|exe| exe.is_file())
-        .with_context(|| format!("could not find {name} next to oneclient"))?;
-    Ok(dunce::canonicalize(&exe).unwrap_or(exe))
+        .map(Path::to_path_buf)
+        .into_iter()
+        .chain(std::env::split_paths(&path));
+    #[cfg(target_os = "macos")]
+    let folders = folders.chain([PathBuf::from(
+        "/Applications/OneForAllLauncher.app/Contents/MacOS",
+    )]);
+    find_app_exe(folders).context(
+        "could not find OneForAllLauncher. Put it next to oneforalllauncher or set ONECLIENT_LAUNCHER_EXE to its absolute executable path",
+    )
+}
+
+const LAUNCHER_EXE: &str = if cfg!(windows) {
+    "oneforall_app.exe"
+} else {
+    "oneforall_app"
+};
+
+fn find_app_exe(folders: impl IntoIterator<Item = impl AsRef<Path>>) -> Option<PathBuf> {
+    folders.into_iter().find_map(|folder| {
+        let folder = folder.as_ref();
+        if !folder.is_absolute() {
+            return None;
+        }
+        let exe = folder.join(LAUNCHER_EXE);
+        exe.is_file()
+            .then(|| dunce::canonicalize(&exe).unwrap_or(exe))
+    })
 }
 
 fn export_name(cluster: &Cluster) -> String {
@@ -979,7 +1000,7 @@ async fn list(
         return Ok(());
     }
     if clusters.is_empty() {
-        out.line("No clusters match, make one with `oneclient clusters create`");
+        out.line("No clusters match, make one with `oneforalllauncher clusters create`");
         return Ok(());
     }
 
@@ -1094,7 +1115,7 @@ async fn create(state: &Arc<LauncherState>, args: CreateArgs, out: &Output) -> a
         let known = oneclient_core::get_version_ids(&mut metadata, &ctx).await?;
         if !known.iter().any(|version| version.id == args.mc_version) {
             bail!(
-                "Minecraft {} does not exist, see `oneclient versions`",
+                "Minecraft {} does not exist, see `oneforalllauncher versions`",
                 args.mc_version
             );
         }
@@ -1119,7 +1140,7 @@ async fn create(state: &Arc<LauncherState>, args: CreateArgs, out: &Output) -> a
         None => ClusterKind::Vanilla,
     };
     if !args.bundles.is_empty() && kind != ClusterKind::OneClient {
-        bail!("bundles only apply to OneClient clusters, add --kind oneclient");
+        bail!("bundles only apply to OneClient clusters, add --kind oneforalllauncher");
     }
     let mut selected = HashSet::new();
     if kind == ClusterKind::OneClient {
@@ -1141,7 +1162,7 @@ async fn create(state: &Arc<LauncherState>, args: CreateArgs, out: &Output) -> a
             .find(|name| !archives.iter().any(|archive| named(archive, name)))
         {
             bail!(
-                "no bundle named \"{unknown}\" for {loader} {}, see `oneclient bundle available`",
+                "no bundle named \"{unknown}\" for {loader} {}, see `oneforalllauncher bundle available`",
                 args.mc_version
             );
         }
@@ -1368,7 +1389,27 @@ async fn migrate(
 mod tests {
     use std::path::PathBuf;
 
-    use super::with_share_extension;
+    use super::{LAUNCHER_EXE, find_app_exe, with_share_extension};
+
+    #[test]
+    fn shortcut_finds_the_fork_launcher_among_candidates() {
+        let directory = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir(&directory).unwrap();
+        let upstream = directory.join(if cfg!(windows) {
+            "oneclient_app.exe"
+        } else {
+            "oneclient_app"
+        });
+        std::fs::write(upstream, []).unwrap();
+        assert!(find_app_exe([&directory]).is_none());
+        let fork = directory.join(LAUNCHER_EXE);
+        std::fs::write(&fork, []).unwrap();
+        assert_eq!(
+            find_app_exe([&directory]),
+            Some(dunce::canonicalize(&fork).unwrap())
+        );
+        std::fs::remove_dir_all(directory).unwrap();
+    }
 
     #[test]
     fn an_export_name_keeps_every_part_the_user_typed() {

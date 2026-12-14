@@ -24,24 +24,24 @@ An independently maintained OneLauncher/OneClient fork with standalone offline a
 
 ## Stable Releases
 
-Download **OneForAllLauncher 2.14.1** from the direct links below. Choose the package matching your operating system and processor. See [GitHub Releases](https://github.com/liwwyy/OneForAllLauncher/releases/latest) for the latest published version.
+Download **OneForAllLauncher 2.15.0** from the direct links below. Choose the package matching your operating system and processor. See [GitHub Releases](https://github.com/liwwyy/OneForAllLauncher/releases/latest) for the latest published version.
 
 | Operating system | Architecture | Direct download | Installation |
 | --- | --- | --- | --- |
-| Windows | x64 (Intel / AMD) | 🔄 [`.exe`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/OneForAllLauncher_2.14.1_windows_x86_64.exe) | Run the installer. |
-| Windows on ARM | ARM64 | 🔄 [`.exe`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/OneForAllLauncher_2.14.1_windows_aarch64.exe) | Run the installer. |
-| Linux — CachyOS, Arch and other distributions | x64 (Intel / AMD) | 🔄 [`.AppImage`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/OneForAllLauncher_2.14.1_linux_x86_64.AppImage) | Mark executable, then run. |
-| Linux — Debian, Ubuntu, Linux Mint | x64 (Intel / AMD) | [`.deb`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/OneForAllLauncher_2.14.1_linux_x86_64.deb) | Install with your package manager. |
-| Linux — Fedora, openSUSE and other RPM distributions | x64 (Intel / AMD) | [`.rpm`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/OneForAllLauncher_2.14.1_linux_x86_64.rpm) | Install with your package manager. |
-| Linux — Flatpak | x64 (Intel / AMD) | [`.flatpak`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/OneForAllLauncher_2.14.1_linux_x86_64.flatpak) | Run `flatpak install ./OneForAllLauncher_2.14.1_linux_x86_64.flatpak`. |
-| macOS — Apple Silicon (M-series) | ARM64 | 🔄 [`.dmg`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/OneForAllLauncher_2.14.1_darwin_aarch64.dmg) | Open the DMG and copy the app to Applications. |
-| macOS — Intel | x64 | 🔄 [`.dmg`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/OneForAllLauncher_2.14.1_darwin_x86_64.dmg) | Open the DMG and copy the app to Applications. |
-| macOS — Apple Silicon (M-series) | ARM64 | 🔄 [`.app.tar.gz`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/OneForAllLauncher_2.14.1_darwin_aarch64.app.tar.gz) | Extract and move the app to Applications. |
-| macOS — Intel | x64 | 🔄 [`.app.tar.gz`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/OneForAllLauncher_2.14.1_darwin_x86_64.app.tar.gz) | Extract and move the app to Applications. |
+| Windows | x64 (Intel / AMD) | 🔄 [`.exe`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.15.0/OneForAllLauncher_2.15.0_windows_x86_64.exe) | Run the installer. |
+| Windows on ARM | ARM64 | 🔄 [`.exe`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.15.0/OneForAllLauncher_2.15.0_windows_aarch64.exe) | Run the installer. |
+| Linux — CachyOS, Arch and other distributions | x64 (Intel / AMD) | 🔄 [`.AppImage`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.15.0/OneForAllLauncher_2.15.0_linux_x86_64.AppImage) | Mark executable, then run. |
+| Linux — Debian, Ubuntu, Linux Mint | x64 (Intel / AMD) | [`.deb`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.15.0/OneForAllLauncher_2.15.0_linux_x86_64.deb) | Install with your package manager. |
+| Linux — Fedora, openSUSE and other RPM distributions | x64 (Intel / AMD) | [`.rpm`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.15.0/OneForAllLauncher_2.15.0_linux_x86_64.rpm) | Install with your package manager. |
+| Linux — Flatpak | x64 (Intel / AMD) | [`.flatpak`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.15.0/OneForAllLauncher_2.15.0_linux_x86_64.flatpak) | Run `flatpak install ./OneForAllLauncher_2.15.0_linux_x86_64.flatpak`. |
+| macOS — Apple Silicon (M-series) | ARM64 | 🔄 [`.dmg`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.15.0/OneForAllLauncher_2.15.0_darwin_aarch64.dmg) | Open the DMG and copy the app to Applications. |
+| macOS — Intel | x64 | 🔄 [`.dmg`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.15.0/OneForAllLauncher_2.15.0_darwin_x86_64.dmg) | Open the DMG and copy the app to Applications. |
+| macOS — Apple Silicon (M-series) | ARM64 | 🔄 [`.app.tar.gz`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.15.0/OneForAllLauncher_2.15.0_darwin_aarch64.app.tar.gz) | Extract and move the app to Applications. |
+| macOS — Intel | x64 | 🔄 [`.app.tar.gz`](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.15.0/OneForAllLauncher_2.15.0_darwin_x86_64.app.tar.gz) | Extract and move the app to Applications. |
 
 🔄 The installed launcher can apply updates when enabled. On macOS, both downloads install the same app bundle and the updater uses a signed `.app.tar.gz`. For DEB, RPM and Flatpak installations, download and install newer packages manually.
 
-See the [2.14.1 release notes](https://github.com/liwwyy/OneForAllLauncher/releases/tag/oneforall-2.14.1) for changes and [SHA256SUMS.txt](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.14.1/SHA256SUMS.txt) for download verification. The [installation guide](docs/installation-troubleshooting.md) explains how to check your download and handle SmartScreen or Gatekeeper warnings.
+See the [2.15.0 release notes](https://github.com/liwwyy/OneForAllLauncher/releases/tag/oneforall-2.15.0) for changes and [SHA256SUMS.txt](https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-2.15.0/SHA256SUMS.txt) for download verification. The [installation guide](docs/installation-troubleshooting.md) explains how to check your download and handle SmartScreen or Gatekeeper warnings.
 
 ## Fork Sync Notice
 
@@ -217,15 +217,27 @@ Other Linux distributions use different package names. AppImage packaging/runnin
 
 ### Build and run
 
+Install the GitHub CLI and Minisign alongside the usual build tools. Run these
+commands in a Bash-compatible shell, such as Git Bash on Windows. The preparation
+script fetches the pinned EOS agent, verifies its signed manifest and GitHub
+Actions attestation, and reuses a verified local cache when available.
+
 ```sh
 git clone https://github.com/liwwyy/OneForAllLauncher.git
 cd OneForAllLauncher
 rustup toolchain install stable --profile minimal
 rustc +stable --version
 
+agent=$(bash .github/scripts/prepare-eos-agent.sh) &&
+    export ONEFORALL_BUNDLED_EOS_JAR="$agent"
+
 cargo +stable build --locked -p oneclient_app --bin oneforall_app -j 2
 cargo +stable run --locked -p oneclient_app --bin oneforall_app
 ```
+
+In fish, use `set -gx ONEFORALL_BUNDLED_EOS_JAR (bash .github/scripts/prepare-eos-agent.sh)`
+in place of the assignment and export above. Keep that variable set for builds
+and tests in this terminal.
 
 Check that the Rust version is at least 1.97. Run Cargo commands from the repository root. The executable is `target/debug/oneforall_app` on Linux/macOS, or `target/debug/oneforall_app.exe` on Windows. Internal workspace package names still use the `oneclient_` prefix.
 
@@ -291,18 +303,27 @@ OneForAll Launcher is independently maintained and is **not endorsed by Polyfros
 
 [![License](https://img.shields.io/github/license/liwwyy/OneForAllLauncher?style=for-the-badge)](https://github.com/liwwyy/OneForAllLauncher/blob/main/LICENSE)
 
-### Building the OneForAll Plus beta
+### Upgrading from the OneForAll Plus beta
 
-Install the GitHub CLI and Minisign alongside the usual launcher build tools.
-The preparation script downloads the pinned stable release from
-`liwwyy/oneforall-eos-agent`, checks the signed manifest and GitHub Actions
-provenance, and prints the verified JAR path. It can reuse a verified cache for
-offline builds. The nightly workflow uses the same script.
+Add your OneForAll account again after upgrading. The launcher stores all accounts
+in `auth.json` and leaves the old beta account file unused. Downgrading with the
+same config directory is unsupported.
 
-```bash
-agent=$(bash .github/scripts/prepare-eos-agent.sh)
-ONEFORALL_BUNDLED_EOS_JAR="$agent" cargo build --locked --release --bin oneforall_app
-```
+### Standalone CLI
 
-In fish, use `set -l agent (bash .github/scripts/prepare-eos-agent.sh)` and
-`env ONEFORALL_BUNDLED_EOS_JAR="$agent" cargo build --locked --release --bin oneforall_app`.
+Starting with 2.15.0, download the `OneForAllLauncher_2.15.0_<platform>_<architecture>_cli`
+asset (with `.exe` on Windows) from [GitHub Releases](https://github.com/liwwyy/OneForAllLauncher/releases).
+Rename it to `oneforalllauncher` (or `oneforalllauncher.exe` on Windows).
+On Linux and macOS, run `chmod +x oneforalllauncher` and `./oneforalllauncher --help`.
+On Windows, run `.\oneforalllauncher.exe --help` in PowerShell.
+The CLI uses the same launcher profile as the app.
+Add a OneForAll account in the graphical launcher before using it from the CLI.
+
+To create desktop shortcuts from the CLI, place it next to the launcher executable,
+put the launcher executable on PATH, or set `ONECLIENT_LAUNCHER_EXE` to its absolute
+path. On macOS the CLI also checks for the app installed in `/Applications`.
+Download a newer CLI asset separately when updating the launcher.
+
+To build the CLI from source, prepare the EOS agent as described under
+[Build and run](#build-and-run), then run
+`cargo +stable build --locked --release -p oneclient_cli --bin oneforalllauncher`.
