@@ -17,7 +17,8 @@ use crate::components::{
     TextInput,
 };
 use crate::hooks::wardrobe::{
-    CapeImportSource, ColorEdit, CosmeticBundleKeys, WardrobeAction, use_cosmetic_bundle, use_transactions,
+    CapeImportSource, ColorEdit, CosmeticBundleKeys, WardrobeAction, use_cosmetic_bundle,
+    use_transactions,
 };
 use crate::hooks::{query_error, query_is_loading, settled_or_loading};
 use crate::i18n::{t, tf};
@@ -354,8 +355,7 @@ impl Component for PreviewPanel {
             _ => None,
         };
 
-        let show_back = matches!(picked, Some(Selection::MojangCape(_)))
-            || owned.is_some_and(|group| BACK_VIEW_TYPES.contains(&group.kind))
+        let show_back = faces_back(picked.as_ref(), owned.map(|group| group.kind))
             || (picked.is_none() && matches!(self.section, Section::Cosmetics | Section::Capes));
 
         let variants = owned
@@ -1871,5 +1871,38 @@ impl Component for AddTexturePanel {
 
     fn render_key(&self) -> DiffKey {
         DiffKey::U64(u64::from(self.kind == Kind::Cape))
+    }
+}
+
+fn faces_back(picked: Option<&Selection>, owned: Option<api::CosmeticType>) -> bool {
+    matches!(picked, Some(Selection::MojangCape(_)))
+        || owned.is_some_and(|kind| BACK_VIEW_TYPES.contains(&kind))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_picked_faces_front() {
+        assert!(!faces_back(None, None));
+    }
+
+    #[test]
+    fn back_items_face_back() {
+        assert!(faces_back(Some(&Selection::MojangCape("a".into())), None));
+        for kind in BACK_VIEW_TYPES {
+            assert!(faces_back(Some(&Selection::Shop(1)), Some(kind)));
+        }
+    }
+
+    #[test]
+    fn other_picks_face_front() {
+        assert!(!faces_back(
+            Some(&Selection::Shop(1)),
+            Some(api::CosmeticType::Hat)
+        ));
+        assert!(!faces_back(Some(&Selection::Skin(1)), None));
+        assert!(!faces_back(Some(&Selection::Emote(1)), None));
     }
 }

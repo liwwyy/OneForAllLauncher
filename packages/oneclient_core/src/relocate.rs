@@ -48,6 +48,10 @@ const CONFIG_NAMES: &[&str] = &[
     "themes",
     "logs",
     "ipc.sock",
+    paths::IPC_LOCK,
+    "oneforall-auth.json",
+    "oneforall-settings.json",
+    "oneforall-eos-agent-cache",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -490,6 +494,13 @@ pub fn restart_pending(state: &LauncherState, current: &Path) -> Option<String> 
 fn busy_reason(state: &LauncherState) -> Option<String> {
     if state.games.any_syncing() {
         return Some("Wait for the sync from the shared folder to finish first.".to_string());
+    }
+
+    if crate::busy::any_cluster_writing()
+        || !crate::busy::modpack_job_idle()
+        || crate::busy::import_running()
+    {
+        return Some("Wait for the running install or import to finish first.".to_string());
     }
 
     let active = state.games.active_ids().len();

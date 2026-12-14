@@ -1,13 +1,12 @@
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
-use cargo_packager_updater::{Config, Error, Update, UpdaterBuilder, WindowsConfig};
+use cargo_packager_updater::Update;
+use oneclient_cli::update::{can_self_update, check_for_update};
 use oneclient_events::{Choice, EventBus, Prompt};
-use oneclient_java::{HostArch, HostOs, HostTarget};
 use uuid::Uuid;
 
-use crate::constants::{RELEASES_URL, UPDATER_ENDPOINT, UPDATER_PUBKEY};
+use crate::constants::RELEASES_URL;
 use crate::i18n::{t, tf};
 
 pub const UPDATE_CHOICE_INSTALL: &str = "update.install";
@@ -180,71 +179,6 @@ pub fn simulate_manual_update_toast() {
     }
 }
 
-fn can_self_update() -> bool {
-    if cfg!(debug_assertions) {
-        return false;
-    }
-
-    if std::env::var_os("ONEFORALL_DISABLE_AUTOUPDATE")
-        .is_some_and(|val| val.eq_ignore_ascii_case("1"))
-    {
-        return false;
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        std::env::var_os("APPIMAGE").is_some()
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        true
-    }
-}
-
-fn check_for_update() -> anyhow::Result<Option<Update>> {
-    let current: cargo_packager_updater::semver::Version = env!("CARGO_PKG_VERSION").parse()?;
-    let config = Config {
-        endpoints: vec![UPDATER_ENDPOINT.parse()?],
-        pubkey: UPDATER_PUBKEY.trim().into(),
-        // The NSIS installer recreates the desktop and start menu shortcuts on every passive
-        // install unless told not to, which brings back a shortcut the user deleted
-        windows: Some(WindowsConfig {
-            installer_args: Some(vec!["/NS".into()]),
-            ..Default::default()
-        }),
-    };
-    let builder =
-        || UpdaterBuilder::new(current.clone(), config.clone()).timeout(Duration::from_secs(30));
-    let mut update = if let Some(target) =
-        native_update_target(HostTarget::CURRENT, HostTarget::native().arch)
-    {
-        match builder().target(target).build()?.check() {
-            Err(Error::TargetNotFound(_)) => {
-                tracing::info!(
-                    target,
-                    "release has no native build, keeping this architecture"
-                );
-                builder().build()?.check()?
-            }
-            result => result?,
-        }
-    } else {
-        builder().build()?.check()?
-    };
-    if let Some(update) = &mut update {
-        // Large packages need more time than the small metadata request.
-        update.timeout = Some(Duration::from_secs(30 * 60));
-    }
-    Ok(update)
-}
-
-fn native_update_target(built_for: HostTarget, native: HostArch) -> Option<&'static str> {
-    match (built_for.os, built_for.arch, native) {
-        (HostOs::Windows, HostArch::X86_64, HostArch::Aarch64) => Some("windows-aarch64"),
-        _ => None,
-    }
-}
-
 async fn download_and_install(
     update: Update,
     events: EventBus,
@@ -339,7 +273,7 @@ fn install(update: &Update, bytes: Vec<u8>) -> anyhow::Result<()> {
         return Err(err.context("installer failed to start"));
     }
 
-    crate::ipc::send(crate::ipc::IpcCommand::Quit);
+    oneclient_cli::ipc::send(oneclient_cli::ipc::IpcCommand::Quit);
     Ok(())
 }
 
@@ -428,6 +362,11 @@ fn install(update: &Update, bytes: Vec<u8>) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use cargo_packager_updater::Config;
+    use oneclient_cli::update::{UPDATER_ENDPOINT, UPDATER_PUBKEY};
+
     use super::*;
 
     #[test]
@@ -440,16 +379,6 @@ mod tests {
         assert!(automatic_checks_enabled(&settings));
         settings.auto_update = false;
         assert!(!automatic_checks_enabled(&settings));
-    }
-
-    #[test]
-    fn only_an_emulated_windows_x64_build_moves_to_arm64() {
-        let target = |os, arch, native| native_update_target(HostTarget { arch, os }, native);
-        let (x64, arm64) = (HostArch::X86_64, HostArch::Aarch64);
-        assert_eq!(target(HostOs::Windows, x64, arm64), Some("windows-aarch64"));
-        assert_eq!(target(HostOs::Windows, x64, x64), None);
-        assert_eq!(target(HostOs::Windows, arm64, arm64), None);
-        assert_eq!(target(HostOs::MacOs, x64, arm64), None);
     }
 
     #[test]

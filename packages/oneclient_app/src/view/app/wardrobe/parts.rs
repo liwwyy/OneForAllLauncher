@@ -1050,7 +1050,10 @@ impl Component for LookThumb {
             _ => None,
         };
         let plus_keys = match &self.cape {
-            Some(CapeSource::Plus(keys)) => Some(keys.clone()),
+            Some(CapeSource::Plus(keys)) => Some(CosmeticBundleKeys {
+                cape: true,
+                ..keys.clone()
+            }),
             _ => None,
         };
         let drasl_cape = use_drasl_cape(match &self.cape {
@@ -1077,17 +1080,21 @@ impl Component for LookThumb {
             };
             (bytes, *slim)
         });
-        let cape = match &self.cape {
-            Some(CapeSource::Mojang(url)) => {
-                loaded_image(Some(url), &mojang_query).map(|(_, bytes)| bytes)
-            }
-            Some(CapeSource::Plus(keys)) => settled_or_loading(&plus_query).and_then(|bundle| {
-                let colors = keys.colors.clone();
-                CosmeticBundle { colors, ..bundle }.cape()
-            }),
-            Some(CapeSource::Local(bytes)) => Some(bytes.clone()),
-            Some(CapeSource::Drasl { .. }) => settled_or_loading(&drasl_cape),
-            None => None,
+        let (cape, cape_glow) = match &self.cape {
+            Some(CapeSource::Mojang(url)) => (
+                loaded_image(Some(url), &mojang_query).map(|(_, bytes)| bytes),
+                None,
+            ),
+            Some(CapeSource::Plus(keys)) => settled_or_loading(&plus_query)
+                .map(|bundle| {
+                    let colors = keys.colors.clone();
+                    let bundle = CosmeticBundle { colors, ..bundle };
+                    (bundle.cape(), bundle.glow)
+                })
+                .unwrap_or_default(),
+            Some(CapeSource::Local(bytes)) => (Some(bytes.clone()), None),
+            Some(CapeSource::Drasl { .. }) => (settled_or_loading(&drasl_cape), None),
+            None => (None, None),
         };
         let cosmetics = COSMETIC_SLOTS
             .iter()
@@ -1117,6 +1124,7 @@ impl Component for LookThumb {
         player
             .skin(skin)
             .cape(cape)
+            .cape_glow(cape_glow)
             .cosmetics(cosmetics)
             .emote(emote)
             .particle_color(self.particle_color)

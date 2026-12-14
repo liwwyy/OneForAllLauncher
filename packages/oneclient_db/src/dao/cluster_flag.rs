@@ -9,6 +9,7 @@ pub enum ClusterFlag {
     LoaderUpdate,
     LastAccount,
     ForceSkin,
+    SkipAccountPrompt,
 }
 
 impl ClusterFlag {
@@ -20,6 +21,7 @@ impl ClusterFlag {
             Self::LoaderUpdate => "loader-update",
             Self::LastAccount => "last-account",
             Self::ForceSkin => "force-skin",
+            Self::SkipAccountPrompt => "skip-account-prompt",
         }
     }
 }
