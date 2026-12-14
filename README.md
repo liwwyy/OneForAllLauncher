@@ -294,7 +294,7 @@ OneForAll Launcher is independently maintained and is **not endorsed by Polyfros
 ### Building the OneForAll Plus beta
 
 Install the GitHub CLI and Minisign alongside the usual launcher build tools.
-The preparation script downloads the pinned prerelease from
+The preparation script downloads the pinned stable release from
 `liwwyy/oneforall-eos-agent`, checks the signed manifest and GitHub Actions
 provenance, and prints the verified JAR path. It can reuse a verified cache for
 offline builds. The nightly workflow uses the same script.

@@ -10,8 +10,10 @@ use tokio_util::compat::TokioAsyncReadCompatExt as _;
 
 use super::{GameError, oneforall_release};
 
-pub const DEFAULT_AUTH_URL: &str = "https://polycracked.taile52cd.ts.net:8443/authlib-injector";
-pub const DEFAULT_PLUS_API: &str = "https://polycracked.taile52cd.ts.net";
+pub const DEFAULT_AUTH_URL: &str = "https://oneforall.tailbdaf19.ts.net:8443/authlib-injector";
+pub const DEFAULT_PLUS_API: &str = "https://oneforall.tailbdaf19.ts.net";
+const LEGACY_AUTH_URL: &str = "https://polycracked.taile52cd.ts.net:8443/authlib-injector";
+const LEGACY_PLUS_API: &str = "https://polycracked.taile52cd.ts.net";
 const REALMS_MAX_BYTES: usize = 1024 * 1024;
 const UNVERIFIED_REALMS: &str = "OneForAll cannot verify protection for this Minecraft version. Select another account to launch this instance.";
 const GUARD_UNAVAILABLE: &str = "OneForAll could not prepare its bundled account guard. Reinstall the launcher beta or select another account.";
@@ -81,15 +83,26 @@ impl Settings {
         let mut settings: Self = polyio::read_json(path)
             .await
             .map_err(|_| "Could not read OneForAll settings.".to_owned())?;
-        settings.plus_api_url = normalize_plus_api_url(&settings.plus_api_url)?;
+        settings.normalize_endpoints()?;
         Ok(settings)
     }
 
     pub async fn save(&mut self) -> Result<(), String> {
-        self.plus_api_url = normalize_plus_api_url(&self.plus_api_url)?;
+        self.normalize_endpoints()?;
         polyio::write_json_atomic_private(settings_path()?, self)
             .await
             .map_err(|error| error.to_string())
+    }
+
+    fn normalize_endpoints(&mut self) -> Result<(), String> {
+        if self.auth_url.trim().trim_end_matches('/') == LEGACY_AUTH_URL {
+            self.auth_url = DEFAULT_AUTH_URL.to_owned();
+        }
+        self.plus_api_url = normalize_plus_api_url(&self.plus_api_url)?;
+        if self.plus_api_url == LEGACY_PLUS_API {
+            self.plus_api_url = default_plus_api();
+        }
+        Ok(())
     }
 
     pub fn uses_official_eos(&self) -> bool {
@@ -102,13 +115,18 @@ pub fn bundled_agent_version() -> &'static str {
 }
 
 fn normalize_plus_api_url(value: &str) -> Result<String, String> {
-    let invalid = || "Enter an HTTPS origin for the Plus backend, without credentials, a path, a query, or a fragment.".to_owned();
+    let invalid = || {
+        "Enter an HTTPS origin for the Plus backend, without credentials, a path, a query, or a fragment.".to_owned()
+    };
     let value = value.trim();
     let Some((scheme, authority)) = value.split_once("://") else {
         return Err(invalid());
     };
     if !scheme.eq_ignore_ascii_case("https")
-        || authority.strip_suffix('/').unwrap_or(authority).contains(['/', '\\', '@'])
+        || authority
+            .strip_suffix('/')
+            .unwrap_or(authority)
+            .contains(['/', '\\', '@'])
         || value.chars().any(char::is_whitespace)
     {
         return Err(invalid());
@@ -121,10 +139,17 @@ fn normalize_plus_api_url(value: &str) -> Result<String, String> {
     let host = url.host_str().ok_or_else(invalid)?;
     let name = host.trim_end_matches('.');
     let official = [
-        "polyfrost.org", "polyfrost.cc", "minecraft.net", "minecraftservices.com", "mojang.com",
+        "polyfrost.org",
+        "polyfrost.cc",
+        "minecraft.net",
+        "minecraftservices.com",
+        "mojang.com",
     ];
     if official.iter().any(|domain| {
-        name == *domain || name.strip_suffix(*domain).is_some_and(|prefix| prefix.ends_with('.'))
+        name == *domain
+            || name
+                .strip_suffix(*domain)
+                .is_some_and(|prefix| prefix.ends_with('.'))
     }) {
         return Err("OneForAll accounts need a OneForAll-compatible Plus backend.".to_owned());
     }
@@ -138,7 +163,13 @@ fn settings_path() -> Result<PathBuf, String> {
 }
 
 pub(super) fn verify_authority(account: &MinecraftAccount) -> Result<(), GameError> {
-    if account.authlib_url() != Some(DEFAULT_AUTH_URL) {
+    let authority = account.authlib_url();
+    if authority == Some(LEGACY_AUTH_URL) {
+        return Err(GameError::OneForAllLaunch(
+            "This OneForAll account was added before the server moved. Use Sign into OneForAll to add it again before launching.",
+        ));
+    }
+    if authority != Some(DEFAULT_AUTH_URL) {
         return Err(GameError::OneForAllLaunch(
             "This OneForAll beta supports Minecraft launch with the project Drasl server. Select a project OneForAll account or another account.",
         ));
@@ -185,7 +216,8 @@ pub(super) async fn prepare(
     if !verified_realms(realms_jar, &guard).await {
         return Err(GameError::OneForAllLaunch(UNVERIFIED_REALMS));
     }
-    let settings = Settings::load().await
+    let settings = Settings::load()
+        .await
         .map_err(|_| GameError::OneForAllLaunch("Could not read OneForAll settings."))?;
     let plus_api = &settings.plus_api_url;
     if jvm_args.iter().any(|arg| {
@@ -206,21 +238,19 @@ pub(super) async fn prepare(
         ));
     }
 
-    let use_eos = settings.uses_official_eos()
-        && matches!(loader, GameLoader::Fabric | GameLoader::Ornithe);
-    let updated = match (use_eos, loader_version) {
-        (true, Some(version)) => {
-            oneforall_release::find_agent(
-                game,
-                loader_name,
-                version,
-                java_major,
-                BUNDLED_AGENT_VERSION.trim(),
-                settings.update_eos_agent,
-            )
-            .await
-        }
-        _ => None,
+    let use_eos =
+        settings.uses_official_eos() && matches!(loader, GameLoader::Fabric | GameLoader::Ornithe);
+    let updated = if use_eos && loader_version.is_some() {
+        oneforall_release::find_agent(
+            game,
+            loader_name,
+            java_major,
+            BUNDLED_AGENT_VERSION.trim(),
+            settings.update_eos_agent,
+        )
+        .await
+    } else {
+        None
     };
     let path = match updated {
         Some(path) => path,
@@ -334,6 +364,30 @@ mod tests {
         assert!(settings.enable_eos_agent);
         assert_eq!(settings.plus_api_url, DEFAULT_PLUS_API);
         assert!(settings.uses_official_eos());
+    }
+
+    #[test]
+    fn migrates_only_the_old_project_endpoints_and_preserves_preferences() {
+        let mut settings = Settings {
+            auth_url: format!("{LEGACY_AUTH_URL}/"),
+            plus_api_url: format!("{LEGACY_PLUS_API}/"),
+            enable_eos_agent: false,
+            update_eos_agent: false,
+        };
+        settings.normalize_endpoints().unwrap();
+        assert_eq!(settings.auth_url, DEFAULT_AUTH_URL);
+        assert_eq!(settings.plus_api_url, DEFAULT_PLUS_API);
+        assert!(!settings.enable_eos_agent);
+        assert!(!settings.update_eos_agent);
+
+        settings.auth_url = "https://auth.example.org/authlib-injector".into();
+        settings.plus_api_url = "https://plus.example.org/".into();
+        settings.normalize_endpoints().unwrap();
+        assert_eq!(
+            settings.auth_url,
+            "https://auth.example.org/authlib-injector"
+        );
+        assert_eq!(settings.plus_api_url, "https://plus.example.org");
     }
 
     #[test]

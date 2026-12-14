@@ -28,9 +28,8 @@ struct Manifest {
     sha256: String,
     sha512: String,
     realms_guard: bool,
-    minecraft: Option<String>,
-    fabric_loader_minimum: Option<String>,
-    #[serde(default)]
+    plus_origin: String,
+    eos_deployment_id: String,
     compatibility: Vec<SupportedRuntime>,
 }
 
@@ -45,7 +44,6 @@ struct SupportedRuntime {
 struct Target<'a> {
     minecraft: &'a str,
     loader: &'a str,
-    loader_version: &'a str,
     java: u32,
 }
 
@@ -71,14 +69,16 @@ impl SignedRelease {
         let safe_hex = |hash: &str, length: usize| {
             hash.len() == length && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
         };
-        (matches!(manifest.schema_version, 2 | 3)
-            && (manifest.schema_version != 3 || !manifest.compatibility.is_empty())
+        (manifest.schema_version == 4
+            && manifest.plus_origin == super::oneforall::DEFAULT_PLUS_API
+            && safe_hex(&manifest.eos_deployment_id, 32)
+            && !manifest.compatibility.is_empty()
             && manifest.realms_guard
             && manifest.size > 0
             && manifest.size <= MAX_JAR
             && safe_hex(&manifest.sha256, 64)
             && safe_hex(&manifest.sha512, 128)
-            && !manifest.version.pre.is_empty()
+            && manifest.version.pre.is_empty()
             && manifest.file == format!("oneforall-eos-agent-{}.jar", manifest.version))
         .then_some(manifest)
     }
@@ -86,24 +86,6 @@ impl SignedRelease {
 
 impl Manifest {
     fn supports(&self, target: &Target<'_>) -> bool {
-        if self.schema_version == 2 {
-            let loader_version = target
-                .loader_version
-                .strip_prefix("fabric-loader-")
-                .unwrap_or(target.loader_version);
-            return target.loader == "fabric"
-                && target.java >= 25
-                && self.minecraft.as_deref() == Some(target.minecraft)
-                && Version::parse(loader_version)
-                    .ok()
-                    .zip(
-                        self.fabric_loader_minimum
-                            .as_deref()
-                            .and_then(|value| Version::parse(value).ok()),
-                    )
-                    .is_some_and(|(installed, minimum)| installed >= minimum);
-        }
-
         self.compatibility.iter().any(|runtime| {
             runtime.minecraft == target.minecraft
                 && runtime.loader == target.loader
@@ -138,7 +120,6 @@ struct GitHubRelease {
 pub(super) async fn find_agent(
     game: &str,
     loader: &str,
-    loader_version: &str,
     java: u32,
     bundled_version: &str,
     updates: bool,
@@ -147,7 +128,6 @@ pub(super) async fn find_agent(
     let target = Target {
         minecraft: game,
         loader,
-        loader_version,
         java,
     };
     let key = PublicKey::from_base64(SIGNING_KEY.trim()).ok()?;
@@ -220,9 +200,9 @@ async fn download(
         serde_json::from_slice(&fetch(&client, RELEASE_API, 192 * 1024).await?).ok()?;
     let mut versions: Vec<Version> = releases
         .into_iter()
-        .filter(|release| release.prerelease && !release.draft)
+        .filter(|release| !release.prerelease && !release.draft)
         .filter_map(|release| Version::parse(release.tag_name.strip_prefix('v')?).ok())
-        .filter(|version| !version.pre.is_empty() && version >= minimum_version)
+        .filter(|version| version.pre.is_empty() && version > minimum_version)
         .collect();
     versions.sort_unstable_by(|left, right| right.cmp(left));
 
@@ -308,7 +288,9 @@ mod tests {
     #[test]
     fn manifest_matches_version_loader_and_java_independently() {
         let manifest: Manifest = serde_json::from_value(serde_json::json!({
-            "schemaVersion": 3, "version": "0.3.0-beta.2", "file": "test.jar",
+            "schemaVersion": 4, "version": "0.3.0", "file": "test.jar",
+            "plusOrigin": super::super::oneforall::DEFAULT_PLUS_API,
+            "eosDeploymentId": "00000000000000000000000000000000",
             "size": 1, "sha256": "", "sha512": "", "realmsGuard": true,
             "compatibility": [
                 {"minecraft": "1.21.1", "loader": "fabric", "minimumJava": 21},
@@ -319,7 +301,6 @@ mod tests {
         let target = Target {
             minecraft: "1.21.1",
             loader: "fabric",
-            loader_version: "0.18.4",
             java: 21,
         };
         assert!(manifest.supports(&target));
@@ -337,43 +318,29 @@ mod tests {
     }
 
     #[test]
-    fn prerelease_requires_signed_compatibility_and_artifact_bytes() {
-        let key = PublicKey::decode(include_str!(
-            "../../tests/fixtures/eos-prerelease/fixture.pub"
-        ))
-        .expect("fixture public key");
+    fn verifies_signed_stable_release_for_production() {
+        let key = PublicKey::from_base64(SIGNING_KEY.trim()).expect("release public key");
         let mut signed = SignedRelease {
-            manifest: include_str!("../../tests/fixtures/eos-prerelease/agent-release.json")
+            manifest: include_str!("../../tests/fixtures/eos-stable/agent-release.json").to_owned(),
+            signature: include_str!("../../tests/fixtures/eos-stable/agent-release.json.minisig")
                 .to_owned(),
-            signature: include_str!(
-                "../../tests/fixtures/eos-prerelease/agent-release.json.minisig"
-            )
-            .to_owned(),
         };
-        let manifest = signed.verify(&key).expect("signed prerelease fixture");
+        let manifest = signed.verify(&key).expect("signed stable release fixture");
         let target = Target {
             minecraft: "26.4",
             loader: "fabric",
-            loader_version: "fabric-loader-0.20.1",
             java: 25,
         };
         assert!(manifest.supports(&target));
-        assert!(manifest.supports(&Target {
-            loader_version: "0.22.0",
-            ..target
-        }));
         assert!(!manifest.supports(&Target {
             minecraft: "26.5",
             ..target
         }));
-        assert!(!manifest.supports(&Target {
-            loader_version: "0.20.0",
-            ..target
-        }));
         assert!(!manifest.supports(&Target { java: 21, ..target }));
-        assert!(manifest.matches(b"agent archive fixture\n"));
-        assert!(!manifest.matches(b"agent archive fixturE\n"));
-        signed.manifest = signed.manifest.replace("26.4", "26.5");
+        assert!(!manifest.matches(b"unverified jar"));
+        signed.manifest = signed
+            .manifest
+            .replace("oneforall.tailbdaf19.ts.net", "example.org");
         assert!(signed.verify(&key).is_none());
     }
 }

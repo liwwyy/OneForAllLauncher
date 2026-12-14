@@ -19,7 +19,7 @@ fi
 staging=$(mktemp -d "$dir/.download.XXXXXX")
 trap 'rm -rf -- "$staging"' EXIT
 test "$(gh release view "$tag" --repo "$repo" --json isDraft,isPrerelease \
-    --jq '.isPrerelease and (.isDraft | not)')" = true
+    --jq '(.isPrerelease or .isDraft) | not')" = true
 gh release download "$tag" --repo "$repo" --dir "$staging" \
     --pattern "$file" --pattern agent-release.json --pattern agent-release.json.minisig
 digest=$(python3 .github/scripts/verify-eos-agent.py "$staging")

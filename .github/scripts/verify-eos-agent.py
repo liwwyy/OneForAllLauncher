@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 import subprocess
 from zipfile import ZipFile
@@ -10,7 +11,7 @@ from zipfile import ZipFile
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("directory", type=Path, help="downloaded prerelease assets")
+    parser.add_argument("directory", type=Path, help="downloaded stable release assets")
     args = parser.parse_args()
     assets = Path(__file__).resolve().parents[2] / "packages/oneclient_core/assets"
     version = (assets / "oneforall-eos-agent-version.txt").read_text().strip()
@@ -29,7 +30,9 @@ def main():
         for target in json.loads(compatibility)
     ]
     if (
-        manifest["schemaVersion"] != 3
+        manifest["schemaVersion"] != 4
+        or manifest.get("plusOrigin") != "https://oneforall.tailbdaf19.ts.net"
+        or not re.fullmatch(r"[0-9a-fA-F]{32}", manifest.get("eosDeploymentId", ""))
         or manifest["realmsGuard"] is not True
         or manifest["version"] != version
         or manifest["file"] != jar_path.name
@@ -49,6 +52,16 @@ def main():
     with ZipFile(jar_path) as archive:
         if archive.read("compatibility.json") != compatibility:
             parser.error("the agent and launcher compatibility matrices differ")
+        properties = archive.read("oneforall-eos-public-client.properties").decode("ascii")
+        origin = re.search(r"(?m)^apiUrl=(.*)$", properties)
+        deployment = re.search(r"(?m)^deploymentId=([0-9a-fA-F]{32})$", properties)
+        if (
+            origin is None
+            or origin[1].replace(r"\:", ":") != manifest["plusOrigin"]
+            or deployment is None
+            or deployment[1] != manifest["eosDeploymentId"]
+        ):
+            parser.error("the embedded EOS scope does not match the signed production manifest")
     print(sha256)
 
 

@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 4,
+  "version": "0.3.0",
+  "size": 160338,
+  "sha256": "61d75eb8f890ffbb2437eee4e3058f6e68438414a987ee1a48fa375dc1379a3e",
+  "sha512": "9fbd49b366a70713b59cbb53b49bf9765f491028609a03c337eb9001e4b18e7bb4d27d4a98c51d9b9d55af08e84368fe04a3e321040a0a8c2104a58bb760a043",
+  "file": "oneforall-eos-agent-0.3.0.jar",
+  "realmsGuard": true,
+  "compatibility": [
+    {
+      "minecraft": "1.8.9",
+      "loader": "ornithe",
+      "minimumJava": 25
+    },
+    {
+      "minecraft": "1.21.1",
+      "loader": "fabric",
+      "minimumJava": 21
+    },
+    {
+      "minecraft": "1.21.4",
+      "loader": "fabric",
+      "minimumJava": 21
+    },
+    {
+      "minecraft": "1.21.5",
+      "loader": "fabric",
+      "minimumJava": 21
+    },
+    {
+      "minecraft": "1.21.8",
+      "loader": "fabric",
+      "minimumJava": 21
+    },
+    {
+      "minecraft": "1.21.10",
+      "loader": "fabric",
+      "minimumJava": 21
+    },
+    {
+      "minecraft": "1.21.11",
+      "loader": "fabric",
+      "minimumJava": 21
+    },
+    {
+      "minecraft": "26.1",
+      "loader": "fabric",
+      "minimumJava": 25
+    },
+    {
+      "minecraft": "26.1.1",
+      "loader": "fabric",
+      "minimumJava": 25
+    },
+    {
+      "minecraft": "26.1.2",
+      "loader": "fabric",
+      "minimumJava": 25
+    },
+    {
+      "minecraft": "26.2",
+      "loader": "fabric",
+      "minimumJava": 25
+    },
+    {
+      "minecraft": "26.3",
+      "loader": "fabric",
+      "minimumJava": 25
+    },
+    {
+      "minecraft": "26.4",
+      "loader": "fabric",
+      "minimumJava": 25
+    }
+  ],
+  "plusOrigin": "https://oneforall.tailbdaf19.ts.net",
+  "eosDeploymentId": "1b8c1ae788034643927ec299373e9b7e"
+}
