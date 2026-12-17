@@ -102,6 +102,8 @@ pub struct LauncherSettings {
     pub custom_plus_endpoint: Option<String>,
     pub nightly_bundles: bool,
     pub data_dir: Option<PathBuf>,
+    /// Resolved onboarding selection, kept separately from later moves.
+    pub game_library_reset_dir: Option<PathBuf>,
     /// A selected/shared library must never be offered as disposable move leftovers.
     pub reused_data_dir: bool,
     pub previous_data_dir: Option<PathBuf>,
@@ -182,6 +184,7 @@ impl Default for LauncherSettings {
             custom_plus_endpoint: None,
             nightly_bundles: false,
             data_dir: None,
+            game_library_reset_dir: None,
             reused_data_dir: false,
             previous_data_dir: None,
         }
@@ -245,7 +248,10 @@ mod tests {
 pub enum OneForAllConsent {
     #[default]
     Unreviewed,
-    Accepted { terms: u32, privacy: u32 },
+    Accepted {
+        terms: u32,
+        privacy: u32,
+    },
     Declined,
 }
 
@@ -253,7 +259,10 @@ impl OneForAllConsent {
     pub fn needs_review(self, terms: u32, privacy: u32) -> bool {
         match self {
             Self::Unreviewed => true,
-            Self::Accepted { terms: saved_terms, privacy: saved_privacy } => saved_terms < terms || saved_privacy < privacy,
+            Self::Accepted {
+                terms: saved_terms,
+                privacy: saved_privacy,
+            } => saved_terms < terms || saved_privacy < privacy,
             Self::Declined => false,
         }
     }
@@ -265,15 +274,17 @@ mod provider_consent_tests {
 
     #[test]
     fn older_settings_preserve_official_acceptance_and_leave_oneforall_unreviewed() {
-        let settings: LauncherSettings = serde_json::from_str(
-            r#"{"accepted_tos_version":4,"accepted_privacy_version":2}"#,
-        )
-        .unwrap();
+        let settings: LauncherSettings =
+            serde_json::from_str(r#"{"accepted_tos_version":4,"accepted_privacy_version":2}"#)
+                .unwrap();
         assert_eq!(settings.accepted_tos_version, 4);
         assert_eq!(settings.accepted_privacy_version, 2);
         assert_eq!(settings.oneforall_consent, OneForAllConsent::Unreviewed);
         assert!(settings.oneforall_consent.needs_review(1, 1));
-        let accepted = OneForAllConsent::Accepted { terms: 2, privacy: 1 };
+        let accepted = OneForAllConsent::Accepted {
+            terms: 2,
+            privacy: 1,
+        };
         assert!(!accepted.needs_review(2, 1));
         assert!(accepted.needs_review(2, 2));
         assert!(accepted.needs_review(3, 1));

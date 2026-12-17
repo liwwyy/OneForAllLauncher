@@ -286,18 +286,35 @@ impl Component for PrivateFolder {
         let checking = use_state(|| false);
         let saving = use_state(|| false);
         let disabled = *checking.read() || *saving.read();
-        let reset = Button::new()
-            .secondary()
-            .small()
-            .disabled(disabled)
-            .text(t("oneclient.common.reset"))
-            .on_press(move |_| plan_private_folder(pending, onedrive, error, checking, true));
+        let relocated =
+            oneclient_common::paths::private_folder_pointer().is_ok_and(|path| path.is_file());
+        let at_default =
+            oneclient_common::paths::default_private_folder().is_ok_and(|path| path == current);
+        let mut buttons = Vec::new();
+        if relocated && !at_default {
+            buttons.push(
+                Button::new()
+                    .secondary()
+                    .small()
+                    .disabled(disabled)
+                    .text(t("oneclient.common.reset"))
+                    .on_press(move |_| {
+                        plan_private_folder(pending, onedrive, error, checking, true)
+                    }),
+            );
+        }
         let change = Button::new()
             .secondary()
             .small()
             .disabled(disabled)
-            .text(t("oneclient.settings.launcher.data_folder.change"))
+            .text(t(if *checking.read() {
+                "oneclient.settings.launcher.data_folder.checking"
+            } else {
+                "oneclient.settings.launcher.data_folder.change"
+            }))
             .on_press(move |_| plan_private_folder(pending, onedrive, error, checking, false));
+
+        buttons.push(change);
 
         let mut section = rect()
             .vertical()
@@ -307,7 +324,7 @@ impl Component for PrivateFolder {
                 IconType::Folder,
                 t("fork.library.private_title"),
                 current.display().to_string(),
-                row_actions(current, vec![reset, change]),
+                row_actions(current, buttons),
             ));
         if let Some(message) = error.read().clone() {
             section = section.child(note(message, colors::danger()));
@@ -344,22 +361,16 @@ fn plan_private_folder(
     if *checking.peek() {
         return;
     }
-    checking.set(true);
     spawn(async move {
         let parent = if reset {
             PathBuf::new()
         } else {
-            let mut dialog = rfd::AsyncFileDialog::new()
-                .set_title(t("oneclient.settings.launcher.data_folder.picker_title"));
-            if let Some(start) = oneclient_common::paths::picker_start_dir() {
-                dialog = dialog.set_directory(start);
-            }
-            let Some(handle) = dialog.pick_folder().await else {
-                checking.set(false);
+            let Some(parent) = pick_folder("fork.library.private_picker").await else {
                 return;
             };
-            handle.path().to_path_buf()
+            parent
         };
+        checking.set(true);
         error.set(None);
         let result = crate::launcher::off_ui(async move {
             let state = crate::launcher::state().map_err(|err| err.to_string())?;
@@ -413,7 +424,10 @@ impl Component for DataFolder {
 
         let mut buttons = Vec::new();
 
-        if !data_dir::is_default(Path::new(&data_dir)) {
+        let reset_dir = crate::launcher::state()
+            .ok()
+            .and_then(|state| state.settings.read().game_library_reset_dir.clone());
+        if reset_dir.as_deref() != Some(Path::new(&data_dir)) {
             buttons.push(
                 Button::new()
                     .secondary()
@@ -526,23 +540,57 @@ fn plan(
     }
 
     spawn(async move {
-        let picked = match source {
-            Source::Picked => {
-                let mut dialog = rfd::AsyncFileDialog::new()
-                    .set_title(t("oneclient.settings.launcher.data_folder.picker_title"));
-
-                if let Some(start) = oneclient_common::paths::picker_start_dir() {
-                    dialog = dialog.set_directory(start);
-                }
-
-                let Some(handle) = dialog.pick_folder().await else {
+        let reset_missing = if source == Source::Default {
+            match crate::launcher::state() {
+                Ok(state) => state.settings.read().game_library_reset_dir.is_none(),
+                Err(err) => {
+                    error.set(Some(err.to_string()));
                     return;
-                };
-
-                Some(handle.path().to_path_buf())
+                }
             }
-            Source::Default => None,
+        } else {
+            false
         };
+        let picked = if reset_missing || source == Source::Picked {
+            let key = if reset_missing {
+                "fork.library.reset_picker"
+            } else {
+                "oneclient.settings.launcher.data_folder.picker_title"
+            };
+            let Some(path) = pick_folder(key).await else {
+                return;
+            };
+            Some(path)
+        } else {
+            None
+        };
+
+        if reset_missing {
+            let Some(path) = picked else {
+                return;
+            };
+            checking.set(true);
+            error.set(None);
+            let result = crate::launcher::off_ui(async move {
+                let state = crate::launcher::state().map_err(|err| err.to_string())?;
+                oneclient_core::relocate::remember_library_reset_folder(&state, &path).await
+            })
+            .await;
+            checking.set(false);
+            match result {
+                Ok(()) => {
+                    if let Ok(state) = crate::launcher::state() {
+                        state
+                            .services
+                            .events
+                            .notify(t("fork.library.reset_saved"))
+                            .send();
+                    }
+                }
+                Err(message) => error.set(Some(message)),
+            }
+            return;
+        }
 
         checking.set(true);
         error.set(None);
@@ -564,7 +612,12 @@ async fn plan_move(picked: Option<&Path>) -> Result<FolderPlan, String> {
 
     let destination = match picked {
         Some(picked) => data_dir::resolve(picked).await?,
-        None => data_dir::default_path()?,
+        None => state
+            .settings
+            .read()
+            .game_library_reset_dir
+            .clone()
+            .ok_or("Choose a game library reset folder first.")?,
     };
     if data_dir::contains_launcher_library(&destination).await? {
         return oneclient_core::relocate::plan_library(&state, &destination)
@@ -576,6 +629,17 @@ async fn plan_move(picked: Option<&Path>) -> Result<FolderPlan, String> {
         None => oneclient_core::relocate::plan_default(&state).await,
     }
     .map(FolderPlan::Move)
+}
+
+async fn pick_folder(title: &'static str) -> Option<PathBuf> {
+    let mut dialog = rfd::AsyncFileDialog::new().set_title(t(title));
+    if let Some(start) = oneclient_common::paths::picker_start_dir() {
+        dialog = dialog.set_directory(start);
+    }
+    dialog
+        .pick_folder()
+        .await
+        .map(|folder| folder.path().to_path_buf())
 }
 
 fn row_actions(folder: PathBuf, actions: Vec<Button>) -> impl IntoElement {
@@ -732,7 +796,12 @@ fn confirm_library<P: 'static>(
         ))
         .child(path_block(t("oneclient.settings.launcher.move.to"), &to))
         .child(note(
-            if private { "Copy your accounts and settings to this private folder and apply it after reopening the launcher.".to_owned() } else { t("fork.library.confirm_description").to_string() },
+            t(if private {
+                "fork.library.private_confirm_description"
+            } else {
+                "fork.library.confirm_description"
+            })
+            .to_owned(),
             colors::fg_secondary(),
         ));
     if let Some(warning) = &planned.warning {
@@ -788,7 +857,11 @@ fn confirm_library<P: 'static>(
                     .text(if busy {
                         t("oneclient.settings.launcher.data_folder.checking")
                     } else {
-                        t("fork.library.confirm")
+                        t(if private {
+                            "fork.library.private_confirm"
+                        } else {
+                            "fork.library.confirm"
+                        })
                     }),
             ),
     );

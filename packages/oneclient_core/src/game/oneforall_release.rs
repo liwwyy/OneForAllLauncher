@@ -243,7 +243,7 @@ pub(super) async fn verified_override(
 }
 
 pub(super) async fn check_for_updates(bundled: &str) -> Result<Option<Version>, &'static str> {
-    const ERROR: &str = "Could not verify an EOS agent update. Try again later.";
+    const ERROR: &str = "Could not verify a Helper agent update. Try again later.";
     let _guard = UPDATE
         .try_lock()
         .map_err(|_| "An agent update check is already running.")?;

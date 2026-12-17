@@ -288,7 +288,7 @@ pub(super) async fn prepare(
         let (path, version) = oneforall_release::verified_override(
             Path::new(override_path), game, loader_name, java_major,
         ).await.ok_or(GameError::OneForAllLaunch(
-            "The Java agent override could not be verified. Choose a compatible signed JAR with its release manifest and signature, or clear the override in OneForAll settings.",
+            "The Helper agent override could not be verified. Choose a compatible signed JAR with its release manifest and signature, or clear the override in OneForAll settings.",
         ))?;
         (path, version.to_string(), AgentSource::Override)
     } else if use_eos

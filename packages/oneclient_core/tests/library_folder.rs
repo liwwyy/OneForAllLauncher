@@ -120,6 +120,22 @@ async fn a_shared_library_reuses_instances_and_java_while_fork_configuration_sta
             .is_err()
     );
 
+    assert!(
+        oneclient_core::relocate::plan_default(&state)
+            .await
+            .unwrap_err()
+            .contains("Choose a game library reset folder")
+    );
+    oneclient_core::relocate::remember_library_reset_folder(&state, &library)
+        .await
+        .unwrap();
+    assert!(
+        oneclient_core::relocate::plan_default(&state)
+            .await
+            .unwrap_err()
+            .contains("already in the default folder")
+    );
+
     let plan = oneclient_core::relocate::plan_library(&state, &next)
         .await
         .unwrap();
@@ -128,6 +144,7 @@ async fn a_shared_library_reuses_instances_and_java_while_fork_configuration_sta
         .unwrap();
     let saved = oneclient_core::settings::store::load_settings(None).await;
     assert_eq!(saved.data_dir, Some(next));
+    assert_eq!(saved.game_library_reset_dir.as_ref(), Some(&library));
     assert!(saved.reused_data_dir);
     assert!(saved.previous_data_dir.is_none());
     assert!(saved.auto_update);

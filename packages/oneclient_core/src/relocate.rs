@@ -395,9 +395,37 @@ pub async fn plan(state: &LauncherState, picked: &Path) -> Result<RelocationPlan
     weigh(state, from, checked, &config_owned_names(&to)).await
 }
 
+/// Older releases did not record the onboarding selection independently.
+pub async fn remember_library_reset_folder(
+    state: &LauncherState,
+    picked: &Path,
+) -> Result<(), String> {
+    let destination = polyio::canonicalize(picked).map_err(|err| err.to_string())?;
+    validate_library(&destination).await?;
+    data_dir::check_exact(&destination).await?;
+    let _moving = InProgress::begin()?;
+    {
+        let mut settings = state.settings.write();
+        if settings.game_library_reset_dir.is_some() {
+            return Ok(());
+        }
+        settings.game_library_reset_dir = Some(destination);
+    }
+    if let Err(error) = save_current_settings(&state.settings).await {
+        state.settings.write().game_library_reset_dir = None;
+        return Err(error.to_string());
+    }
+    Ok(())
+}
+
 pub async fn plan_default(state: &LauncherState) -> Result<RelocationPlan, String> {
     let from = ready_to_move(state)?;
-    let home = data_dir::default_path()?;
+    let home = state
+        .settings
+        .read()
+        .game_library_reset_dir
+        .clone()
+        .ok_or("Choose a game library reset folder in the launcher first.")?;
     let home = polyio::canonicalize(&home).unwrap_or(home);
 
     if home == from {

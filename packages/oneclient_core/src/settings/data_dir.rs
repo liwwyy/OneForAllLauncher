@@ -141,11 +141,6 @@ pub fn default_path() -> Result<PathBuf, String> {
         .map_err(|err| format!("Couldn't resolve the default game library: {err}"))
 }
 
-#[must_use]
-pub fn is_default(dir: &Path) -> bool {
-    default_path().is_ok_and(|home| home == dir)
-}
-
 pub async fn check(picked: &Path) -> Result<DataDirCheck, String> {
     check_exact(&resolve(picked).await?).await
 }
@@ -206,6 +201,10 @@ async fn apply_checked(checked: Option<DataDirCheck>, reused: bool) -> Result<()
             .map_err(|err| format!("Couldn't create {}: {err}", checked.path.display()))?;
         settings.data_dir = Some(checked.path);
     }
+    settings.game_library_reset_dir = Some(match &settings.data_dir {
+        Some(path) => path.clone(),
+        None => default_path()?,
+    });
     save_settings(&settings)
         .await
         .map_err(|err| format!("Couldn't save your settings: {err}"))?;
