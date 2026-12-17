@@ -3,7 +3,7 @@ name: OneForAllLauncher Release Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, ci/release-candidate]
   workflow_dispatch:
     inputs:
       prerelease:
@@ -12,7 +12,7 @@ on:
         default: false
 
 concurrency:
-  group: oneforall-release
+  group: oneforall-release-${{ github.ref }}
   cancel-in-progress: false
 
 # Thin LTO produces optimized release builds with reasonable CI memory usage.
@@ -23,7 +23,7 @@ env:
 
 jobs:
   prepare:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci/release-candidate'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -41,6 +41,12 @@ jobs:
           set -euo pipefail
           VERSION="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
           TAG="oneforall-$VERSION"
+          if [ "$GITHUB_REF" = "refs/heads/ci/release-candidate" ]; then
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1 || \
              gh release view "$TAG" >/dev/null 2>&1; then
             if [ "$GITHUB_EVENT_NAME" = push ]; then
@@ -428,6 +434,7 @@ jobs:
           artifact-name: release-flatpak-x86_64
 
   publish:
+    if: github.ref == 'refs/heads/main'
     needs: [prepare, build, flatpak]
     runs-on: ubuntu-latest
     permissions:
