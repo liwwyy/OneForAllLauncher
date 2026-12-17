@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::{section_header, settings_page};
 use crate::Route;
 use crate::components::{
-    Avatar, Button, CustomLogin, ElybyLogin, Icon, IconType, MicrosoftLogin, OfflineLogin, PlayerModel, use_custom_login, use_elyby_login,
+    Avatar, Button, CustomLogin, ElybyLogin, Icon, IconType, MicrosoftLogin, OfflineLogin, OverlayPopup, PlayerModel, TextInput, use_custom_login, use_elyby_login,
     use_microsoft_login, use_offline_login,
 };
 use crate::hooks::{
@@ -43,6 +43,7 @@ impl Component for SettingsAccounts {
         let refresh = use_refresh_account();
 
         let offline = use_offline_login();
+        let editing = use_state(|| None::<(Uuid, AccountKind, String)>);
         let accounts = try_accounts(&accounts_query).unwrap_or_default();
         let default_account = try_default_account(&default_query);
         let default_id = default_account.as_ref().map(|a| a.id);
@@ -62,6 +63,7 @@ impl Component for SettingsAccounts {
                     remove,
                     refresh,
                     sign_in: msa.clone(),
+                    editing,
                 }
                 .into_element()
             })
@@ -80,6 +82,9 @@ impl Component for SettingsAccounts {
             .maybe_child(msa.popup())
             .maybe_child(elyby.popup())
             .maybe_child(custom.popup())
+            .maybe_child(editing.read().clone().map(|(id, kind, name)| {
+                RenameAccount { id, kind, name, editing }
+            }))
             .maybe_child(oneforall.popup())
             .into_element()
     }
@@ -294,6 +299,7 @@ struct AccountRow {
     remove: crate::hooks::UseRemoveAccount,
     refresh: crate::hooks::UseRefreshAccount,
     sign_in: MicrosoftLogin,
+    editing: State<Option<(Uuid, AccountKind, String)>>,
 }
 
 impl PartialEq for AccountRow {
@@ -316,6 +322,9 @@ impl Component for AccountRow {
 
     fn render(&self) -> impl IntoElement {
         let id = self.id;
+        let mut editing = self.editing;
+        let editable = matches!(self.kind, AccountKind::Offline | AccountKind::OneForAll);
+        let edit_account = (id, self.kind, self.username.clone());
         let is_default = self.is_default;
         let set_default = self.set_default;
         let remove = self.remove;
@@ -478,8 +487,12 @@ impl Component for AccountRow {
                 Button::new()
                     .ghost()
                     .icon()
-                    .enabled(false)
+                    .enabled(editable && !self.signed_out)
                     .tooltip(t("oneclient.common.edit"))
+                    .on_press(move |event: Event<PressEventData>| {
+                        event.stop_propagation();
+                        editing.set(Some(edit_account.clone()));
+                    })
                     .child(
                         Icon::new(IconType::Pencil01)
                             .size(18.)
@@ -505,13 +518,92 @@ impl Component for AccountRow {
     }
 }
 
-fn kind_label(kind: AccountKind) -> &'static str {
+#[derive(PartialEq)]
+struct RenameAccount {
+    id: Uuid,
+    kind: AccountKind,
+    name: String,
+    editing: State<Option<(Uuid, AccountKind, String)>>,
+}
+
+impl Component for RenameAccount {
+    fn render(&self) -> impl IntoElement {
+        let id = self.id;
+        let initial = self.name.clone();
+        let username = use_state(|| initial);
+        let mut editing = self.editing;
+        let mut busy = use_state(|| false);
+        let mut error = use_state(|| None::<String>);
+        let name = username.read().trim().to_owned();
+        let validation = oneclient_auth::validate_offline_username(&name);
+        let valid = validation.is_ok() && name != self.name;
+        let hint = if name.is_empty() {
+            t("fork.account.offline.rules").to_owned()
+        } else {
+            validation.err().map_or_else(
+                || t("fork.account.offline.rules").to_owned(),
+                |error| error.to_string(),
+            )
+        };
+        let pending = *busy.read();
+        OverlayPopup::new()
+            .on_close(move |()| {
+                if !*busy.peek() {
+                    editing.set(None);
+                }
+            })
+            .child(rect().width(Size::fill()).height(Size::fill()).center().child(
+                rect().vertical().width(Size::px(410.)).max_width(Size::window_percent(90.))
+                    .padding(Gaps::new_all(20.)).spacing(12.).corner_radius(rounded(16.))
+                    .background(colors::page_elevated())
+                    .child(section_header(t("fork.account.rename")))
+                    .child(label().text(hint).color(colors::fg_secondary()).font_size(text_size(13.)))
+                    .child(TextInput::new(username).enabled(!pending).width(Size::fill())
+                        .on_validate(|validator: InputValidator| {
+                            validator.set_valid(oneclient_auth::offline_username_input_allowed(&validator.text(), false));
+                        }))
+                    .maybe_child((self.kind == AccountKind::Offline).then(|| label()
+                        .text(t("fork.account.rename.offline_warning"))
+                        .color(colors::fg_secondary()).font_size(text_size(13.))))
+                    .maybe_child(error.read().clone().map(|message| label()
+                        .text(message).color(colors::danger()).font_size(text_size(13.))))
+                    .child(rect().horizontal().spacing(10.)
+                        .child(Button::new().secondary().enabled(!pending).text(t("oneclient.common.cancel"))
+                            .on_press(move |_| editing.set(None)))
+                        .child(Button::new().primary().enabled(valid && !pending).text(t("oneclient.common.save"))
+                            .on_press(move |_| {
+                                if *busy.peek() { return; }
+                                let name = username.peek().trim().to_owned();
+                                busy.set(true);
+                                error.set(None);
+                                spawn(async move {
+                                    let result = match crate::launcher::state() {
+                                        Ok(state) => crate::launcher::off_ui(async move {
+                                            oneclient_core::oneforall_appearance::rename_account(&state, id, name).await
+                                        }).await,
+                                        Err(err) => Err(err.to_string()),
+                                    };
+                                    busy.set(false);
+                                    match result {
+                                        Ok(()) => {
+                                            crate::hooks::invalidate_auth_queries(Some(id)).await;
+                                            editing.set(None);
+                                        }
+                                        Err(message) => error.set(Some(message)),
+                                    }
+                                });
+                            }))),
+            ))
+    }
+}
+
+pub(crate) fn kind_label(kind: AccountKind) -> &'static str {
     match kind {
         AccountKind::Microsoft => "Microsoft",
-        AccountKind::Elyby => t("fork.accounts.kind.elyby"),
-        AccountKind::Offline => t("oneclient.settings.accounts.kind.offline"),
-        AccountKind::OneForAll => t("fork.accounts.kind.oneforall"),
-        AccountKind::Custom => t("fork.accounts.kind.custom"),
+        AccountKind::Elyby => "Ely.by",
+        AccountKind::Offline => t("fork.accounts.provider.offline"),
+        AccountKind::OneForAll => "OneForAll",
+        AccountKind::Custom => t("fork.accounts.provider.custom"),
     }
 }
 

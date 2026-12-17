@@ -4827,6 +4827,7 @@ dependencies = [
  "polyio",
  "rand 0.10.3",
  "reqwest 0.13.5",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.11.0",
@@ -5006,6 +5007,7 @@ dependencies = [
  "trash",
  "url",
  "uuid 1.26.1",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

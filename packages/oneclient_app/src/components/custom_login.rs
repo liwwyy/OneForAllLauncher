@@ -90,12 +90,16 @@ impl CustomLogin {
     }
 
     pub fn oneforall_button(&self, icon_size: f32) -> Button {
+        self.labeled_oneforall_button(icon_size, t("fork.account.oneforall.add_short"))
+    }
+
+    pub fn labeled_oneforall_button(&self, icon_size: f32, label: &'static str) -> Button {
         let mut login = self.clone();
         Button::new()
             .primary()
             .on_press(move |_| login.open_configured_oneforall())
             .child(Icon::new(IconType::OneForAll).size(icon_size))
-            .text(t("fork.account.oneforall.sign_in"))
+            .text(label)
     }
 
     fn open_configured_oneforall(&mut self) {

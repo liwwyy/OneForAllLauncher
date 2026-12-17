@@ -83,11 +83,40 @@ fn default_dir() -> PathsResult<&'static Path> {
         .ok_or(PathsError::DataDirUnavailable)
 }
 
+pub fn default_game_folder() -> PathsResult<&'static Path> {
+    default_dir()
+}
+
+pub fn private_folder_pointer() -> PathsResult<PathBuf> {
+    Ok(organization_dir()?.join(format!("{APPLICATION}.private-folder")))
+}
+
+pub fn default_private_folder() -> PathsResult<PathBuf> {
+    Ok(standard_dir()?.join("private-settings"))
+}
+
+static RELOCATED_CONFIG: OnceLock<PathsResult<Option<PathBuf>>> = OnceLock::new();
+
 pub fn config_dir() -> PathsResult<&'static Path> {
     if let Some(dir) = CONFIG_DIR_OVERRIDE.get() {
         return Ok(dir);
     }
 
+    let pointer = private_folder_pointer()?;
+    let relocated = RELOCATED_CONFIG
+        .get_or_init(|| match std::fs::read_to_string(&pointer) {
+            Ok(path) => Ok(Some(PathBuf::from(path))),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(_) => Err(PathsError::DataDirUnavailable),
+        })
+        .as_ref()
+        .map_err(|err| *err)?;
+    if let Some(dir) = relocated {
+        if dir.is_absolute() && dir.join(SETTINGS_FILE).is_file() {
+            return Ok(dir);
+        }
+        return Err(PathsError::DataDirUnavailable);
+    }
     default_dir()
 }
 
@@ -128,13 +157,21 @@ pub fn themes_dir() -> PathsResult<PathBuf> {
 }
 
 pub fn ipc_socket() -> PathsResult<PathBuf> {
-    Ok(config_dir()?.join("ipc.sock"))
+    Ok(CONFIG_DIR_OVERRIDE
+        .get()
+        .map(PathBuf::as_path)
+        .unwrap_or(default_dir()?)
+        .join("ipc.sock"))
 }
 
 pub const IPC_LOCK: &str = "ipc.lock";
 
 pub fn ipc_lock() -> PathsResult<PathBuf> {
-    Ok(config_dir()?.join(IPC_LOCK))
+    Ok(CONFIG_DIR_OVERRIDE
+        .get()
+        .map(PathBuf::as_path)
+        .unwrap_or(default_dir()?)
+        .join(IPC_LOCK))
 }
 
 pub fn logs_dir() -> PathsResult<PathBuf> {

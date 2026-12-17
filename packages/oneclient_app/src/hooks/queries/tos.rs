@@ -1,13 +1,14 @@
 use freya::query::{Query, QueryCapability, UseQuery, use_query};
-use oneclient_core::{LauncherError, TermsDocument, fetch_terms};
+use oneclient_core::{LauncherError, TermsDocument, fetch_oneforall_terms, fetch_terms};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TermsKeys {
     pub meta_url_base: String,
+    pub oneforall: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct TermsQuery;
+pub struct TermsQuery(bool);
 
 impl QueryCapability for TermsQuery {
     type Ok = TermsDocument;
@@ -16,14 +17,26 @@ impl QueryCapability for TermsQuery {
 
     async fn run(&self, _keys: &Self::Keys) -> Result<Self::Ok, Self::Err> {
         let state = crate::launcher::state()?;
-        fetch_terms(&state.services.requester).await
+        if self.0 {
+            fetch_oneforall_terms(&state.services.requester).await
+        } else {
+            fetch_terms(&state.services.requester).await
+        }
     }
 }
 
 pub fn use_terms() -> UseQuery<TermsQuery> {
+    use_provider_terms(false)
+}
+
+pub fn use_oneforall_terms() -> UseQuery<TermsQuery> {
+    use_provider_terms(true)
+}
+
+fn use_provider_terms(oneforall: bool) -> UseQuery<TermsQuery> {
     let meta_url_base = super::use_meta_url_key();
 
-    use_query(Query::new(TermsKeys { meta_url_base }, TermsQuery))
+    use_query(Query::new(TermsKeys { meta_url_base, oneforall }, TermsQuery(oneforall)))
 }
 
 pub fn terms_document(query: &UseQuery<TermsQuery>) -> Option<TermsDocument> {

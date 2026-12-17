@@ -50,6 +50,8 @@ pub struct Settings {
     pub enable_eos_agent: bool,
     #[serde(default = "enabled")]
     pub update_eos_agent: bool,
+    #[serde(default)]
+    pub agent_override: String,
 }
 
 fn default_plus_api() -> String {
@@ -67,6 +69,7 @@ impl Default for Settings {
             plus_api_url: default_plus_api(),
             enable_eos_agent: enabled(),
             update_eos_agent: enabled(),
+            agent_override: String::new(),
         }
     }
 }
@@ -112,6 +115,12 @@ impl Settings {
 
 pub fn bundled_agent_version() -> &'static str {
     BUNDLED_AGENT_VERSION.trim()
+}
+
+pub async fn check_for_agent_updates() -> Result<Option<String>, &'static str> {
+    oneforall_release::check_for_updates(bundled_agent_version())
+        .await
+        .map(|version| version.map(|version| version.to_string()))
 }
 
 fn normalize_plus_api_url(value: &str) -> Result<String, String> {
@@ -177,6 +186,38 @@ pub(super) fn verify_authority(account: &MinecraftAccount) -> Result<(), GameErr
     Ok(())
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+pub enum AgentSource {
+    Bundled,
+    Downloaded,
+    Override,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct LastAgentLaunch {
+    pub version: String,
+    pub source: AgentSource,
+    pub guard_only: bool,
+}
+
+impl LastAgentLaunch {
+    pub async fn load() -> Option<Self> {
+        let path = paths::config_dir().ok()?.join("oneforall-last-agent.json");
+        polyio::read_json(path).await.ok()
+    }
+
+    pub(super) async fn record(&self) {
+        if let Ok(dir) = paths::config_dir()
+            && polyio::write_json_atomic_private(dir.join("oneforall-last-agent.json"), self)
+                .await
+                .is_err()
+        {
+            tracing::warn!("Could not record the agent used for the OneForAll launch");
+        }
+        tracing::info!(version = %self.version, source = ?self.source, guard_only = self.guard_only, "Started with OneForAll agent");
+    }
+}
+
 pub(super) async fn prepare(
     game: &str,
     loader: GameLoader,
@@ -185,7 +226,8 @@ pub(super) async fn prepare(
     client_jar: &Path,
     classpath: &str,
     jvm_args: &[String],
-) -> Result<[String; 2], GameError> {
+    local_play: bool,
+) -> Result<([String; 2], LastAgentLaunch), GameError> {
     let loader_name = match loader {
         GameLoader::Vanilla | GameLoader::Fabric => "fabric",
         GameLoader::Ornithe => "ornithe",
@@ -238,33 +280,52 @@ pub(super) async fn prepare(
         ));
     }
 
-    let use_eos =
-        settings.uses_official_eos() && matches!(loader, GameLoader::Fabric | GameLoader::Ornithe);
-    let updated = if use_eos && loader_version.is_some() {
-        oneforall_release::find_agent(
+    let use_eos = !local_play
+        && settings.uses_official_eos()
+        && matches!(loader, GameLoader::Fabric | GameLoader::Ornithe);
+    let override_path = settings.agent_override.trim();
+    let (path, version, source) = if use_eos && !override_path.is_empty() {
+        let (path, version) = oneforall_release::verified_override(
+            Path::new(override_path), game, loader_name, java_major,
+        ).await.ok_or(GameError::OneForAllLaunch(
+            "The Java agent override could not be verified. Choose a compatible signed JAR with its release manifest and signature, or clear the override in OneForAll settings.",
+        ))?;
+        (path, version.to_string(), AgentSource::Override)
+    } else if use_eos
+        && loader_version.is_some()
+        && let Some((path, version)) = oneforall_release::find_agent(
             game,
             loader_name,
             java_major,
-            BUNDLED_AGENT_VERSION.trim(),
+            bundled_agent_version(),
             settings.update_eos_agent,
         )
         .await
+    {
+        (path, version.to_string(), AgentSource::Downloaded)
     } else {
-        None
-    };
-    let path = match updated {
-        Some(path) => path,
-        None => install_bundled_agent().await?,
+        (
+            install_bundled_agent().await?,
+            bundled_agent_version().to_owned(),
+            AgentSource::Bundled,
+        )
     };
     let path = path
         .to_str()
         .filter(|path| !path.contains('='))
         .ok_or(GameError::OneForAllLaunch(GUARD_UNAVAILABLE))?;
     let mode = if use_eos { "" } else { "=guard" };
-    Ok([
-        format!("-javaagent:{path}{mode}"),
-        format!("-Dpolyplus.apiUrl={plus_api}"),
-    ])
+    Ok((
+        [
+            format!("-javaagent:{path}{mode}"),
+            format!("-Dpolyplus.apiUrl={plus_api}"),
+        ],
+        LastAgentLaunch {
+            version,
+            source,
+            guard_only: !use_eos,
+        },
+    ))
 }
 
 async fn install_bundled_agent() -> Result<PathBuf, GameError> {
@@ -373,6 +434,7 @@ mod tests {
             plus_api_url: format!("{LEGACY_PLUS_API}/"),
             enable_eos_agent: false,
             update_eos_agent: false,
+            agent_override: String::new(),
         };
         settings.normalize_endpoints().unwrap();
         assert_eq!(settings.auth_url, DEFAULT_AUTH_URL);

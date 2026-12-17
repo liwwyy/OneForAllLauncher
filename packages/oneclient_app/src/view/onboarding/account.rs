@@ -38,7 +38,7 @@ impl Component for OnboardingAccount {
             ))
             .maybe_child(account.as_ref().map(|account| account_preview(account).into_element()))
             .child(sign_in_card(msa.pending, msa.error.clone(), { let msa = msa.clone(); move |_| msa.start() }))
-            .child(oneforall.oneforall_button(22.).large().width(Size::fill()))
+            .child(oneforall.labeled_oneforall_button(22., t("fork.account.oneforall.add")).large().width(Size::fill()))
             .child(Button::new().secondary().large().width(Size::fill())
                 .on_press({ let offline = offline.clone(); move |_| offline.open() })
                 .child(Icon::new(IconType::Offline).size(22.)).text(t("fork.account.offline.add_long")))

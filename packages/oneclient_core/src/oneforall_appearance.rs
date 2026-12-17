@@ -84,6 +84,43 @@ struct TextureMetadata {
     model: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct RenamedProfile {
+    id: Uuid,
+    name: String,
+}
+
+pub async fn rename_account(state: &LauncherState, id: Uuid, name: String) -> Result<(), String> {
+    oneclient_auth::validate_offline_username(&name).map_err(|error| error.to_string())?;
+    let account = state.auth.get_account(id).await.ok_or("This account is no longer available.")?;
+    if !account.is_oneforall() && !account.is_offline() {
+        return Err("This account cannot be renamed here.".into());
+    }
+    if state.auth.list_accounts().await.iter().any(|entry| entry.id != id
+        && entry.kind == account.kind && entry.authlib_url() == account.authlib_url()
+        && entry.username.eq_ignore_ascii_case(&name))
+    {
+        return Err("An account with that name is already in the launcher.".into());
+    }
+    if account.is_oneforall() {
+        let client = Drasl::connect(state, id).await?;
+        let response = client.services(Method::PUT, &format!("launcher-name/{name}"))?
+            .send().await.map_err(|_| "Could not reach the OneForAll account server.")?;
+        let renamed: RenamedProfile = match response.status() {
+            StatusCode::OK => json(response).await?,
+            StatusCode::NOT_FOUND => return Err("This OneForAll server does not support launcher renames yet.".into()),
+            StatusCode::CONFLICT => return Err("That username is taken.".into()),
+            StatusCode::BAD_REQUEST => return Err("The OneForAll server rejected that username.".into()),
+            StatusCode::FORBIDDEN => return Err("Username changes are disabled on this OneForAll server.".into()),
+            _ => return Err("Could not rename the OneForAll account. Sign in again if your session expired.".into()),
+        };
+        if renamed.id != account.game_id() || renamed.name != name {
+            return Err("The account server returned an unexpected player profile.".into());
+        }
+    }
+    state.auth.rename_account(id, name).await.map_err(|error| error.to_string())
+}
+
 struct Drasl {
     root: Url,
     http: Client,

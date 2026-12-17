@@ -89,6 +89,8 @@ pub struct LauncherSettings {
     pub accepted_tos_version: u32,
     pub accepted_privacy_version: u32,
     pub declined_tos: bool,
+    #[serde(default)]
+    pub oneforall_consent: OneForAllConsent,
     pub seen_versions: Vec<String>,
     pub seen_changelog_version: Option<String>,
     pub acknowledged_disable_warnings: Vec<String>,
@@ -168,6 +170,7 @@ impl Default for LauncherSettings {
             accepted_tos_version: 0,
             accepted_privacy_version: 0,
             declined_tos: false,
+            oneforall_consent: OneForAllConsent::default(),
             seen_versions: Vec::new(),
             seen_changelog_version: None,
             acknowledged_disable_warnings: Vec::new(),
@@ -234,5 +237,46 @@ mod tests {
         assert_eq!(migrated(Some(4096), 3072), None);
         assert_eq!(migrated(Some(3072), 3072), None);
         assert_eq!(migrated(Some(6144), 3072), Some(6144));
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OneForAllConsent {
+    #[default]
+    Unreviewed,
+    Accepted { terms: u32, privacy: u32 },
+    Declined,
+}
+
+impl OneForAllConsent {
+    pub fn needs_review(self, terms: u32, privacy: u32) -> bool {
+        match self {
+            Self::Unreviewed => true,
+            Self::Accepted { terms: saved_terms, privacy: saved_privacy } => saved_terms < terms || saved_privacy < privacy,
+            Self::Declined => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod provider_consent_tests {
+    use super::*;
+
+    #[test]
+    fn older_settings_preserve_official_acceptance_and_leave_oneforall_unreviewed() {
+        let settings: LauncherSettings = serde_json::from_str(
+            r#"{"accepted_tos_version":4,"accepted_privacy_version":2}"#,
+        )
+        .unwrap();
+        assert_eq!(settings.accepted_tos_version, 4);
+        assert_eq!(settings.accepted_privacy_version, 2);
+        assert_eq!(settings.oneforall_consent, OneForAllConsent::Unreviewed);
+        assert!(settings.oneforall_consent.needs_review(1, 1));
+        let accepted = OneForAllConsent::Accepted { terms: 2, privacy: 1 };
+        assert!(!accepted.needs_review(2, 1));
+        assert!(accepted.needs_review(2, 2));
+        assert!(accepted.needs_review(3, 1));
+        assert!(!OneForAllConsent::Declined.needs_review(3, 2));
     }
 }

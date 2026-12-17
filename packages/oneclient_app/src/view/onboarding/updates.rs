@@ -1,4 +1,4 @@
-use crate::{i18n::t, theme::text_size};
+use crate::i18n::t;
 use freya::prelude::*;
 use freya::router::RouterContext;
 use oneclient_core::settings::LauncherSettings;
@@ -47,12 +47,6 @@ impl Component for OnboardingUpdates {
                 !automatic,
                 move |()| choice.set(Some(false)),
             ))
-            .child(
-                label()
-                    .text(t("fork.updates.package_notice"))
-                    .font_size(text_size(13.))
-                    .width(Size::fill()),
-            )
             .into_element();
         onboarding_page(
             onboarding_illustration(IconType::DownloadCloud02),

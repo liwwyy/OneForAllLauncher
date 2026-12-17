@@ -293,6 +293,10 @@ pub enum ChatEvent {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Signal {
+    AccountLocalPlay {
+        account: Uuid,
+        active: bool,
+    },
     ClustersChanged,
     JavaChanged,
     /// Initial background sync finished

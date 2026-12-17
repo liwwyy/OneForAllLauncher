@@ -25,9 +25,11 @@ pub fn in_progress() -> bool {
 struct InProgress;
 
 impl InProgress {
-    fn begin() -> Self {
-        IN_PROGRESS.store(true, Ordering::SeqCst);
-        Self
+    fn begin() -> Result<Self, String> {
+        IN_PROGRESS
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .map_err(|_| "A folder move is already running.".to_string())?;
+        Ok(Self)
     }
 }
 
@@ -53,6 +55,10 @@ const CONFIG_NAMES: &[&str] = &[
     "oneforall-auth.json",
     "oneforall-settings.json",
     "oneforall-eos-agent-cache",
+    "oneforall-last-agent.json",
+    "local-skins",
+    "auth-metadata",
+    "private-settings",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -64,12 +70,238 @@ pub struct RelocationPlan {
     pub warning: Option<String>,
 }
 
-/// Select a library without copying over either launcher's files or configuration.
+/// A folder selection confirmed before restart.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LibraryPlan {
     pub from: PathBuf,
     pub to: PathBuf,
     pub warning: Option<String>,
+}
+
+pub async fn plan_private(
+    state: &LauncherState,
+    parent: &Path,
+    reset: bool,
+) -> Result<LibraryPlan, String> {
+    if let Some(reason) = busy_reason(state) {
+        return Err(reason);
+    }
+    let from = paths::config_dir()
+        .map_err(|err| err.to_string())?
+        .to_path_buf();
+    let to = if reset {
+        paths::default_private_folder().map_err(|err| err.to_string())?
+    } else {
+        polyio::canonicalize(parent)
+            .map_err(|err| err.to_string())?
+            .join("OneForAllLauncher-settings")
+    };
+    let game = current_dir()?;
+    let overlaps = |a: &Path, b: &Path| a.starts_with(b) || b.starts_with(a);
+    if !to.to_str().is_some_and(|path| !path.contains(['\r', '\n'])) {
+        return Err("Choose a folder with a valid Unicode path.".into());
+    }
+    let incompatible = to == from
+        || from.starts_with(&to)
+        || (!reset && (to.starts_with(&from) || overlaps(&to, &game)))
+        || data_dir::oneclient_folder()
+            .await
+            .is_ok_and(|shared| overlaps(&to, &shared));
+    if incompatible {
+        return Err("Choose a different folder outside both launcher libraries.".into());
+    }
+    if to.exists() && (!reset || !to.join(".oneforall-private").is_file()) {
+        return Err(
+            "The private-folder destination already exists. Choose a different parent folder."
+                .into(),
+        );
+    }
+    let checked = data_dir::check_exact(to.parent().ok_or("Missing parent directory.")?).await?;
+    Ok(LibraryPlan {
+        from,
+        to,
+        warning: checked.warning,
+    })
+}
+
+pub async fn move_private(state: &LauncherState, plan: &LibraryPlan) -> Result<(), String> {
+    if let Some(reason) = busy_reason(state) {
+        return Err(reason);
+    }
+    if paths::config_dir().map_err(|err| err.to_string())? != plan.from
+        || paths::private_folder_pointer()
+            .ok()
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .is_some_and(|path| Path::new(&path) != plan.from)
+    {
+        return Err("The private folder changed. Restart before moving it again.".into());
+    }
+    let _moving = InProgress::begin()?;
+    let game = current_dir()?;
+    let mut settings = state.settings.read().clone();
+    if settings.data_dir.is_none() {
+        settings.data_dir = Some(game);
+    }
+    let parent = plan.to.parent().ok_or("Missing destination parent.")?;
+    let path = plan
+        .to
+        .to_str()
+        .ok_or("This folder path is not valid Unicode.")?;
+    let pointer = paths::private_folder_pointer().map_err(|err| err.to_string())?;
+    let id = uuid::Uuid::new_v4();
+    let staging = parent.join(format!(".oneforall-settings-{id}"));
+    let previous = parent.join(format!(".oneforall-settings-previous-{id}"));
+    let from = plan.from.clone();
+    let staged = staging.clone();
+    let private_entries = CONFIG_NAMES
+        .iter()
+        .copied()
+        .filter(|name| {
+            !matches!(
+                *name,
+                "settings.json" | "ipc.sock" | paths::IPC_LOCK | "private-settings"
+            )
+        })
+        .collect::<Vec<_>>();
+    let mut bytes = 0_u64;
+    for name in &private_entries {
+        let path = from.join(name);
+        if let Ok(metadata) = tokio::fs::symlink_metadata(&path).await {
+            bytes = bytes.saturating_add(if metadata.is_dir() {
+                dir_size(&path).await
+            } else {
+                metadata.len()
+            });
+        }
+    }
+    if data_dir::available_space(parent)
+        .is_some_and(|available| (bytes as f64 * HEADROOM) as u64 > available)
+    {
+        return Err(
+            "There is not enough free space to copy the accounts and settings folder.".into(),
+        );
+    }
+    let copied = tokio::task::spawn_blocking(move || {
+        use std::io;
+        fn copy(source: &Path, dest: &Path) -> io::Result<()> {
+            let metadata = std::fs::symlink_metadata(source)?;
+            if metadata.is_dir() {
+                std::fs::create_dir(dest)?;
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    std::fs::set_permissions(dest, std::fs::Permissions::from_mode(0o700))?;
+                }
+                for item in std::fs::read_dir(source)? {
+                    let item = item?;
+                    copy(&item.path(), &dest.join(item.file_name()))?;
+                }
+            } else if metadata.is_file() && std::fs::symlink_metadata(dest).is_err() {
+                let copied = std::fs::copy(source, dest)?;
+                if copied != metadata.len() {
+                    return Err(io::Error::other(
+                        "A private file changed during the copy. Try again.",
+                    ));
+                }
+                polyio::set_owner_only(dest)?;
+            } else {
+                return Err(io::Error::other(
+                    "The private folder contains a symbolic link or unsupported entry.",
+                ));
+            }
+            Ok(())
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+            std::fs::DirBuilder::new().mode(0o700).create(&staged)?;
+            if staged.metadata()?.permissions().mode() & 0o077 != 0 {
+                return Err(io::Error::other(
+                    "The destination cannot protect saved sign-ins with owner-only permissions",
+                ));
+            }
+        }
+        #[cfg(windows)]
+        {
+            std::fs::create_dir(&staged)?;
+            let who = std::process::Command::new("whoami")
+                .args(["/user", "/fo", "csv", "/nh"])
+                .output()?;
+            let output = String::from_utf8_lossy(&who.stdout);
+            let sid = output
+                .trim()
+                .rsplit(',')
+                .next()
+                .unwrap_or_default()
+                .trim_matches('"');
+            if !who.status.success()
+                || !sid.starts_with("S-1-")
+                || !sid
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || b == b'-' || b == b'S')
+            {
+                return Err(io::Error::other(
+                    "Could not identify the owner of the private folder",
+                ));
+            }
+            let grant = format!("*{sid}:(OI)(CI)F");
+            let status = std::process::Command::new("icacls")
+                .arg(&staged)
+                .args(["/inheritance:r", "/grant:r", &grant])
+                .output()?;
+            if !status.status.success() {
+                return Err(io::Error::other(
+                    "The destination cannot protect saved sign-ins with a private access list",
+                ));
+            }
+        }
+        #[cfg(not(any(unix, windows)))]
+        return Err(io::Error::other(
+            "Private folder moves are unavailable on this platform",
+        ));
+        for name in private_entries {
+            let source = from.join(name);
+            if source.exists() {
+                copy(&source, &staged.join(name))?;
+            }
+        }
+        Ok::<_, io::Error>(())
+    })
+    .await
+    .map_err(|err| err.to_string())?;
+    if let Err(err) = copied {
+        let _ = tokio::fs::remove_dir_all(&staging).await;
+        return Err(err.to_string());
+    }
+    polyio::write_json_atomic_private(staging.join(paths::SETTINGS_FILE), &settings)
+        .await
+        .map_err(|err| err.to_string())?;
+    polyio::write_atomic(staging.join(".oneforall-private"), b"1")
+        .await
+        .map_err(|err| err.to_string())?;
+    let replaced = plan.to.exists();
+    if replaced {
+        if !plan.to.join(".oneforall-private").is_file() {
+            return Err("Destination changed since confirmation.".into());
+        }
+        tokio::fs::rename(&plan.to, &previous)
+            .await
+            .map_err(|err| err.to_string())?;
+    }
+    let installed = tokio::fs::rename(&staging, &plan.to).await;
+    if let Err(err) = installed {
+        if replaced {
+            let _ = tokio::fs::rename(&previous, &plan.to).await;
+        }
+        return Err(err.to_string());
+    }
+    if let Err(err) = polyio::write_atomic(pointer, path.as_bytes()).await {
+        if replaced && tokio::fs::rename(&plan.to, &staging).await.is_ok() {
+            let _ = tokio::fs::rename(&previous, &plan.to).await;
+        }
+        return Err(err.to_string());
+    }
+    Ok(())
 }
 
 pub async fn plan_library(state: &LauncherState, to: &Path) -> Result<LibraryPlan, String> {
@@ -92,6 +324,19 @@ pub async fn plan_library(state: &LauncherState, to: &Path) -> Result<LibraryPla
 }
 
 async fn validate_library(dir: &Path) -> Result<(), String> {
+    let default = paths::default_game_folder()
+        .ok()
+        .map(|path| polyio::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()));
+    if let Ok(private) = paths::config_dir()
+        && let private = polyio::canonicalize(private).unwrap_or_else(|_| private.to_path_buf())
+        && (dir.starts_with(&private) || private.starts_with(dir))
+        && default.as_deref() != Some(dir)
+    {
+        return Err(
+            "The game library must be separate from the selected accounts and settings folder."
+                .into(),
+        );
+    }
     if incomplete(dir) {
         return Err(
             "Finish the interrupted folder move before selecting this library.".to_string(),
@@ -111,6 +356,7 @@ pub async fn use_library(state: &LauncherState, plan: &LibraryPlan) -> Result<()
     if polyio::canonicalize(&current).unwrap_or(current) != plan.from {
         return Err("The game folder changed since it was selected.".to_string());
     }
+    let _moving = InProgress::begin()?;
     validate_library(&plan.to).await?;
     data_dir::check_exact(&plan.to).await?;
     let mut snapshot = state.settings.read().clone();
@@ -141,19 +387,24 @@ pub struct Leftovers {
 
 pub async fn plan(state: &LauncherState, picked: &Path) -> Result<RelocationPlan, String> {
     let from = ready_to_move(state)?;
-    let checked = data_dir::check(picked).await?;
-
-    weigh(state, from, checked, &[]).await
+    let picked = polyio::canonicalize(picked).unwrap_or_else(|_| picked.to_path_buf());
+    let destination = data_dir::resolve(&picked).await?;
+    let to = polyio::canonicalize(&destination).unwrap_or(destination);
+    validate_library(&to).await?;
+    let checked = data_dir::check_exact(&to).await?;
+    weigh(state, from, checked, &config_owned_names(&to)).await
 }
 
 pub async fn plan_default(state: &LauncherState) -> Result<RelocationPlan, String> {
     let from = ready_to_move(state)?;
     let home = data_dir::default_path()?;
+    let home = polyio::canonicalize(&home).unwrap_or(home);
 
     if home == from {
         return Err("Your game data is already in the default folder.".to_string());
     }
 
+    validate_library(&home).await?;
     let keep = config_owned_names(&home);
     let checked = data_dir::check_exact(&home).await?;
 
@@ -182,11 +433,12 @@ async fn weigh(
 ) -> Result<RelocationPlan, String> {
     let to = checked.path;
 
-    if to == from {
+    let source = polyio::canonicalize(&from).unwrap_or_else(|_| from.clone());
+    if to == source {
         return Err("Your game data is already there.".to_string());
     }
 
-    if to.starts_with(&from) || from.starts_with(&to) {
+    if to.starts_with(&source) || source.starts_with(&to) {
         return Err(format!(
             "Pick a folder outside {} (one cannot hold the other).",
             from.display()
@@ -200,11 +452,10 @@ async fn weigh(
         ));
     }
 
-    if let Some(old) = leftovers(state).await {
+    if let Some(old) = leftover_path(state).await {
         return Err(format!(
-            "Clear the {} still sitting in {} first. OneClient keeps track of one old folder at a time.",
-            format_bytes(old.bytes),
-            old.path.display()
+            "Clear the old game library at {} before copying another library.",
+            old.display()
         ));
     }
 
@@ -216,7 +467,10 @@ async fn weigh(
     }
 
     let bytes = collect(&from, &skipped_names()).await?.total;
-    let available = data_dir::available_space(&to);
+    let destination = to.clone();
+    let available = tokio::task::spawn_blocking(move || data_dir::available_space(&destination))
+        .await
+        .map_err(|err| err.to_string())?;
 
     if let Some(available) = available
         && (available as f64) < bytes as f64 * HEADROOM
@@ -258,7 +512,19 @@ pub async fn relocate(
         return Err(reason);
     }
 
-    let _in_progress = InProgress::begin();
+    let _in_progress = InProgress::begin()?;
+    let resolved = polyio::canonicalize(&plan.to).unwrap_or_else(|_| plan.to.clone());
+    validate_library(&resolved).await?;
+    if resolved != plan.to {
+        return Err("The destination changed. Choose the folder again.".into());
+    }
+    let checked = data_dir::check_exact(&plan.to).await?;
+    if checked.path != plan.to
+        || incomplete(&plan.to)
+        || !data_dir::looks_empty(&plan.to, &config_owned_names(&plan.to)).await
+    {
+        return Err("The destination changed. Choose an empty folder and try again.".into());
+    }
 
     let reused = preserve_source(state, &plan.from).await;
     if !reused {
@@ -273,7 +539,10 @@ pub async fn relocate(
         .map_err(|err| format!("Couldn't create {}: {err}", plan.to.display()))?;
 
     let marker = plan.to.join(IN_PROGRESS_MARKER);
-    polyio::write(&marker, b"".as_slice())
+    tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&marker)
         .await
         .map_err(|err| format!("Couldn't write to {}: {err}", plan.to.display()))?;
 
@@ -308,20 +577,22 @@ pub async fn relocate(
 }
 
 pub async fn leftovers(state: &LauncherState) -> Option<Leftovers> {
-    let path = state.settings.read().previous_data_dir.clone()?;
-
-    if current_dir().is_ok_and(|current| current == path) {
-        return None;
-    }
-
-    if !polyio::try_exists(&path).await.unwrap_or(false) {
-        return None;
-    }
-
+    let path = leftover_path(state).await?;
     Some(Leftovers {
         bytes: dir_size(&path).await,
         path,
     })
+}
+
+async fn leftover_path(state: &LauncherState) -> Option<PathBuf> {
+    let path = state.settings.read().previous_data_dir.clone()?;
+    if current_dir().is_ok_and(|current| current == path) {
+        return None;
+    }
+    polyio::try_exists(&path)
+        .await
+        .unwrap_or(false)
+        .then_some(path)
 }
 
 #[tracing::instrument(skip(state))]
@@ -364,6 +635,9 @@ pub fn incomplete(dir: &Path) -> bool {
 }
 
 pub async fn adopt_legacy_dir() -> Result<Option<PathBuf>, String> {
+    if paths::private_folder_pointer().is_ok_and(|path| path.exists()) {
+        return Ok(None);
+    }
     let (Some(from), Ok(to)) = (paths::legacy_dir(), paths::standard_dir()) else {
         return Ok(None);
     };
@@ -538,7 +812,9 @@ fn database_names() -> Vec<OsString> {
 }
 
 fn config_owned_names(dir: &Path) -> Vec<OsString> {
-    if paths::config_dir().is_ok_and(|config| config == dir) {
+    if paths::config_dir().is_ok_and(|config| config == dir)
+        || paths::default_game_folder().is_ok_and(|default| default == dir)
+    {
         CONFIG_NAMES.iter().map(OsString::from).collect()
     } else {
         Vec::new()
@@ -910,6 +1186,13 @@ async fn abandon(to: &Path) {
 }
 
 async fn discard_unclaimed(to: &Path) {
+    let keep = config_owned_names(to);
+    if !keep.is_empty() {
+        if let Err(err) = remove_children_except(to, &keep).await {
+            tracing::error!(path = %to.display(), %err, "could not clear the abandoned game files");
+        }
+        return;
+    }
     match polyio::remove_dir_all(to).await {
         Ok(()) => tracing::info!(path = %to.display(), "cleared the abandoned folder"),
         Err(err) => tracing::error!(

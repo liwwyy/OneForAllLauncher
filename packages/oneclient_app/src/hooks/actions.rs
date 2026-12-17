@@ -308,6 +308,7 @@ impl Actions {
                 settings.seen_onboarding = false;
                 settings.accepted_tos_version = 0;
                 settings.accepted_privacy_version = 0;
+                settings.oneforall_consent = Default::default();
                 settings.seen_versions.clear();
             })
             .is_some()
@@ -316,7 +317,7 @@ impl Actions {
         }
     }
 
-    pub fn accept_tos(&self, terms_version: u32, privacy_version: u32) {
+    pub fn accept_tos(&self, terms_version: u32, privacy_version: u32, terms: u32, privacy: u32) {
         let mut was_declined = false;
 
         if self
@@ -325,6 +326,7 @@ impl Actions {
                 settings.accepted_tos_version = terms_version;
                 settings.accepted_privacy_version = privacy_version;
                 settings.declined_tos = false;
+                settings.oneforall_consent = oneclient_core::settings::OneForAllConsent::Accepted { terms, privacy };
             })
             .is_none()
         {
@@ -353,6 +355,7 @@ impl Actions {
         if self
             .mutate_settings(|settings| {
                 settings.declined_tos = true;
+                settings.oneforall_consent = oneclient_core::settings::OneForAllConsent::Declined;
                 settings.accepted_tos_version = 0;
                 settings.accepted_privacy_version = 0;
             })

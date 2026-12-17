@@ -131,7 +131,7 @@ pub use storage::{
     invalidate_leftovers_queries, invalidate_storage_queries, try_leftovers, try_storage_report,
     use_discard_leftovers, use_leftovers, use_storage_action, use_storage_report,
 };
-pub use tos::{TermsQuery, terms_document, terms_error, terms_is_loading, use_terms};
+pub use tos::{TermsQuery, terms_document, terms_error, terms_is_loading, use_oneforall_terms, use_terms};
 pub use version_metadata::{
     cluster_art_url, pick_version_metadata, refresh_version_art_gallery, resolve_art_url,
     use_version_art, use_version_art_gallery, use_version_metadata,

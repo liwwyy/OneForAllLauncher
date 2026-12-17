@@ -69,7 +69,7 @@ pub enum CustomAuthError {
 
 impl CustomAuthError {
     pub fn is_transient(&self) -> bool {
-        matches!(self, Self::Request(e) if e.is_connect() || e.is_timeout())
+        matches!(self, Self::Request(e) if crate::is_temporary_connection_error(e))
             || matches!(self, Self::Rejected(429 | 500..=599))
     }
 }

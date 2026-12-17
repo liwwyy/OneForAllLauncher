@@ -178,6 +178,14 @@ impl EventPump {
                     crate::hooks::cloud_sync_signal(crate::hooks::CloudSignal::Changed(None));
                 }
                 Event::Signal(Signal::JavaChanged) => folded.java = true,
+                Event::Signal(Signal::AccountLocalPlay { account, active }) => {
+                    let mut status = self.station.write_channel(AppChannel::AccountLocalPlay);
+                    if active {
+                        status.account_local_play.insert(account);
+                    } else {
+                        status.account_local_play.remove(&account);
+                    }
+                }
                 Event::Signal(Signal::SyncComplete) => {
                     sync_complete = true;
                     folded.clusters = true;

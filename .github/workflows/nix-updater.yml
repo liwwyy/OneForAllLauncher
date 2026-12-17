@@ -25,7 +25,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           latest=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
-            "https://api.github.com/repos/liwwyy/OneForAllLauncher/releases?per_page=30" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases?per_page=30" \
             | jq -r '[.[] | select((.tag_name | startswith("oneforall-")) and (.prerelease | not) and (.draft | not))][0].tag_name | ltrimstr("oneforall-")')
           current=$(sed -n 's/^  version = "\(.*\)";$/\1/p' nix/package.nix | head -1)
           echo "latest=${latest} current=${current}"
@@ -35,7 +35,7 @@ jobs:
             exit 0
           fi
 
-          url="https://github.com/liwwyy/OneForAllLauncher/releases/download/oneforall-${latest}/OneForAllLauncher_${latest}_linux_x86_64.AppImage"
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/oneforall-${latest}/OneForAllLauncher_${latest}_linux_x86_64.AppImage"
           curl -fsSL -o /tmp/oneforall.AppImage "$url"
           hash="sha256-$(openssl dgst -sha256 -binary /tmp/oneforall.AppImage | base64 -w0)"
 

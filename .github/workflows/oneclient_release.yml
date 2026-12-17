@@ -13,12 +13,10 @@ on:
 
 concurrency:
   group: oneforall-release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref == 'refs/heads/ci/release-candidate' }}
 
-# Thin LTO produces optimized release builds with reasonable CI memory usage.
+# Use the upstream Cargo release profile for all platforms.
 env:
-  CARGO_PROFILE_RELEASE_LTO: thin
-  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
   CARGO_BUILD_JOBS: '2'
 
 jobs:
@@ -152,7 +150,7 @@ jobs:
           target: ${{ matrix.target }}
           save-cache: true
           restore-cache: true
-          cache-namespace: fork-release-thin
+          cache-namespace: fork-release-fat
 
       - name: (Linux) Free build disk space
         if: matrix.os_key == 'linux'

@@ -86,6 +86,40 @@ async fn a_shared_library_reuses_instances_and_java_while_fork_configuration_sta
     }
     assert!(!private.join(paths::DATABASE_FILE).exists());
 
+    let populated = root.join("populated-library").join("OneClient");
+    std::fs::create_dir_all(&populated).unwrap();
+    std::fs::write(populated.join("keep.txt"), b"existing player data").unwrap();
+    assert!(
+        oneclient_core::relocate::plan(&state, &populated)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        std::fs::read(populated.join("keep.txt")).unwrap(),
+        b"existing player data"
+    );
+    let migration = oneclient_core::relocate::plan(&state, &next).await.unwrap();
+    assert_eq!(migration.to, next);
+    let private_destination = root.join("private-destination");
+    std::fs::create_dir_all(&private_destination).unwrap();
+    let private_move = oneclient_core::relocate::plan_private(&state, &private_destination, false)
+        .await
+        .unwrap();
+    assert_eq!(private_move.from, private);
+    assert_eq!(
+        private_move.to,
+        private_destination.join("OneForAllLauncher-settings")
+    );
+    assert!(
+        !private_move.to.exists(),
+        "planning must not create the private folder"
+    );
+    assert!(
+        oneclient_core::relocate::plan_private(&state, &library, false)
+            .await
+            .is_err()
+    );
+
     let plan = oneclient_core::relocate::plan_library(&state, &next)
         .await
         .unwrap();

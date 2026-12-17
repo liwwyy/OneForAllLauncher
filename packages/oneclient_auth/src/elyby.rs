@@ -34,7 +34,7 @@ pub enum ElybyAuthError {
 impl ElybyAuthError {
     pub(crate) fn is_transient(&self) -> bool {
         match self {
-            Self::Network(error) => error.is_timeout() || error.is_connect(),
+            Self::Network(error) => crate::is_temporary_connection_error(error),
             Self::Rejected { status, .. } => *status >= 500 || *status == 429,
             _ => false,
         }

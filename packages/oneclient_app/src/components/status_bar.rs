@@ -2,6 +2,7 @@ use std::collections::HashSet;
 
 use freya::animation::{AnimNum, Ease, Function, OnCreation, use_animation};
 use freya::prelude::*;
+use freya::radio::use_radio;
 use freya::router::RouterContext;
 use oneclient_net::status::{self, ServiceStatus};
 
@@ -9,6 +10,7 @@ use crate::components::{Icon, IconType};
 use crate::hooks::{try_default_account, use_current_account};
 use crate::i18n::{t, tf};
 use crate::routes::Route;
+use crate::state::AppChannel;
 use crate::theme::{colors, rounded, text_size};
 
 const BAR_HEIGHT: f32 = 34.;
@@ -25,6 +27,7 @@ enum Issue {
     SignedOut,
     McAuthDown,
     PolyfrostDown,
+    AccountLocalPlay(uuid::Uuid),
 }
 
 /// What the bar reacts to the network probe plus whether the active account
@@ -33,6 +36,7 @@ enum Issue {
 struct Conditions {
     status: ServiceStatus,
     signed_out_as: Option<String>,
+    local_play: Option<uuid::Uuid>,
 }
 
 impl Issue {
@@ -43,6 +47,7 @@ impl Issue {
             Self::SignedOut => c.signed_out_as.is_some(),
             Self::McAuthDown => s.online && !s.mc_auth_up,
             Self::PolyfrostDown => s.online && !s.polyfrost_up,
+            Self::AccountLocalPlay(account) => c.local_play == Some(account),
         }
     }
 
@@ -55,6 +60,9 @@ impl Issue {
             },
             Self::McAuthDown => t("oneclient.components.status_bar.mc_auth_down").to_string(),
             Self::PolyfrostDown => t("oneclient.components.status_bar.polyfrost_down").to_string(),
+            Self::AccountLocalPlay(_) => {
+                t("oneclient.components.status_bar.account_local_play").to_string()
+            }
         }
     }
 
@@ -62,7 +70,7 @@ impl Issue {
         match self {
             Self::NoInternet => IconType::Globe01,
             Self::SignedOut => IconType::Users01,
-            Self::McAuthDown => IconType::AlertTriangle,
+            Self::McAuthDown | Self::AccountLocalPlay(_) => IconType::AlertTriangle,
             Self::PolyfrostDown => IconType::AlertCircle,
         }
     }
@@ -70,7 +78,7 @@ impl Issue {
     fn background(self) -> Color {
         match self {
             Self::NoInternet | Self::SignedOut => colors::danger(),
-            Self::McAuthDown | Self::PolyfrostDown => AMBER,
+            Self::McAuthDown | Self::PolyfrostDown | Self::AccountLocalPlay(_) => AMBER,
         }
     }
 
@@ -85,15 +93,17 @@ impl Issue {
 }
 
 fn active_issues(c: &Conditions) -> Vec<Issue> {
-    [
-        Issue::NoInternet,
-        Issue::SignedOut,
-        Issue::McAuthDown,
-        Issue::PolyfrostDown,
-    ]
-    .into_iter()
-    .filter(|i| i.is_active(c))
-    .collect()
+    c.local_play
+        .into_iter()
+        .map(Issue::AccountLocalPlay)
+        .chain([
+            Issue::NoInternet,
+            Issue::SignedOut,
+            Issue::McAuthDown,
+            Issue::PolyfrostDown,
+        ])
+        .filter(|i| i.is_active(c))
+        .collect()
 }
 
 #[derive(PartialEq)]
@@ -104,6 +114,7 @@ impl Component for StatusBar {
         let mut status = use_state(status::current);
         let mut dismissed = use_state(HashSet::<Issue>::new);
         let current_account = use_current_account();
+        let local_play = use_radio(AppChannel::AccountLocalPlay);
 
         use_hook(move || {
             status::request_recheck();
@@ -115,11 +126,16 @@ impl Component for StatusBar {
             });
         });
 
-        let conditions = move || Conditions {
-            status: *status.read(),
-            signed_out_as: try_default_account(&current_account)
-                .filter(|a| a.needs_sign_in())
-                .map(|a| a.username),
+        let conditions = move || {
+            let account = try_default_account(&current_account);
+            Conditions {
+                status: *status.read(),
+                local_play: account
+                    .as_ref()
+                    .map(|a| a.id)
+                    .filter(|id| local_play.read().account_local_play.contains(id)),
+                signed_out_as: account.filter(|a| a.needs_sign_in()).map(|a| a.username),
+            }
         };
 
         // A dismissal lasts only while its issue does so the next sign-out

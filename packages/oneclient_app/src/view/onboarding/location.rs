@@ -192,16 +192,6 @@ impl Component for OnboardingLocation {
                     .width(Size::fill())
                     .spacing(10.)
                     .child(choice_row(
-                        t("fork.onboarding.location.oneforall"),
-                        &default_dir,
-                        matches!(chosen, FolderChoice::ThisPc),
-                        move |()| {
-                            picked.set(FolderChoice::ThisPc);
-                            warning.set(None);
-                            error.set(None);
-                        },
-                    ))
-                    .child(choice_row(
                         t("fork.onboarding.location.oneclient"),
                         &upstream_dir
                             .as_ref()
@@ -211,6 +201,16 @@ impl Component for OnboardingLocation {
                         matches!(chosen, FolderChoice::OneClient),
                         move |()| {
                             picked.set(FolderChoice::OneClient);
+                            warning.set(None);
+                            error.set(None);
+                        },
+                    ))
+                    .child(choice_row(
+                        t("fork.onboarding.location.oneforall"),
+                        &default_dir,
+                        matches!(chosen, FolderChoice::ThisPc),
+                        move |()| {
+                            picked.set(FolderChoice::ThisPc);
                             warning.set(None);
                             error.set(None);
                         },

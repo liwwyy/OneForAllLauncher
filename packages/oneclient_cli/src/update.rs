@@ -5,17 +5,23 @@ use oneclient_java::{HostArch, HostOs, HostTarget};
 
 pub const UPDATER_PUBKEY: &str = include_str!("../../oneclient_app/assets/updater.pub");
 pub const UPDATER_ENDPOINT: &str =
+    "https://github.com/OneForAllLauncher/OneForAllLauncher/releases/latest/download/latest.json";
+pub const LEGACY_UPDATER_ENDPOINT: &str =
     "https://github.com/liwwyy/OneForAllLauncher/releases/latest/download/latest.json";
-pub const RELEASES_URL: &str = "https://github.com/liwwyy/OneForAllLauncher/releases/latest";
+pub const RELEASES_URL: &str =
+    "https://github.com/OneForAllLauncher/OneForAllLauncher/releases/latest";
 
 pub fn can_self_update() -> bool {
     if cfg!(debug_assertions) {
         return false;
     }
 
-    if ["ONEFORALL_DISABLE_AUTOUPDATE", "ONECLIENT_DISABLE_AUTOUPDATE"]
-        .iter()
-        .any(|key| std::env::var_os(key).is_some_and(|value| value.eq_ignore_ascii_case("1")))
+    if [
+        "ONEFORALL_DISABLE_AUTOUPDATE",
+        "ONECLIENT_DISABLE_AUTOUPDATE",
+    ]
+    .iter()
+    .any(|key| std::env::var_os(key).is_some_and(|value| value.eq_ignore_ascii_case("1")))
     {
         return false;
     }
@@ -33,7 +39,7 @@ pub fn can_self_update() -> bool {
 pub fn check_for_update() -> anyhow::Result<Option<Update>> {
     let current: cargo_packager_updater::semver::Version = env!("CARGO_PKG_VERSION").parse()?;
     let config = Config {
-        endpoints: vec![UPDATER_ENDPOINT.parse()?],
+        endpoints: vec![UPDATER_ENDPOINT.parse()?, LEGACY_UPDATER_ENDPOINT.parse()?],
         pubkey: UPDATER_PUBKEY.trim().into(),
         // The NSIS installer recreates the desktop and start menu shortcuts on every passive
         // install unless told not to, which brings back a shortcut the user deleted

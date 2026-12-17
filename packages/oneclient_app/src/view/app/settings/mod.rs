@@ -1,4 +1,4 @@
-mod accounts;
+pub(crate) mod accounts;
 mod appearance;
 pub(crate) mod appearance_picker;
 

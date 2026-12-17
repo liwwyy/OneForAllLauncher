@@ -246,14 +246,12 @@ impl Component for AccountRow {
                             .max_lines(1)
                             .color(colors::fg_primary()),
                     )
-                    .maybe(active, |el| {
-                        el.child(
-                            label()
-                                .text(t("oneclient.components.account_switcher.active"))
-                                .font_size(text_size(11.))
-                                .color(colors::fg_secondary()),
-                        )
-                    }),
+                    .child(
+                        label()
+                            .text(crate::view::app::settings::accounts::kind_label(self.account.kind))
+                            .font_size(text_size(11.))
+                            .color(colors::fg_secondary()),
+                    ),
             )
             .maybe(active, |el| {
                 el.child(

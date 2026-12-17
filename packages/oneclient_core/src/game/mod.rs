@@ -10,6 +10,14 @@ mod launch;
 mod log_replay;
 pub(crate) mod natives;
 pub mod oneforall;
+
+/// Seed public injector metadata after a launcher sign-in. Launches also refresh it.
+pub async fn warm_auth_metadata(account: &oneclient_auth::MinecraftAccount) {
+    if let Some(authority) = account.authlib_url() {
+        let _ = elyby::metadata(authority, false).await;
+    }
+}
+
 mod oneforall_release;
 mod preflight;
 mod process;

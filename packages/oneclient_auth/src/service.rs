@@ -340,6 +340,12 @@ impl AuthService {
         store.commit_account(account).await
     }
 
+    pub async fn rename_account(&self, id: Uuid, username: String) -> AuthResult<()> {
+        let guard = self.refresh_guard(id);
+        let _serialized = guard.lock().await;
+        self.store.lock().await.rename_account(id, username).await
+    }
+
     pub async fn list_accounts(&self) -> Vec<MinecraftAccount> {
         // Keep the launcher's store authoritative. The game's writer does not
         // preserve the fork's provider-specific account fields.
@@ -490,8 +496,12 @@ impl AuthService {
             }
             Err(err) => {
                 if store::is_transient_auth_error(&err) {
-                    tracing::warn!("keeping existing token after transient renewal failure: {err}");
-                    Ok(existing)
+                    tracing::warn!("keeping stored credentials after transient renewal failure");
+                    let mut snapshot = existing;
+                    if snapshot.is_custom() || snapshot.is_elyby() {
+                        snapshot.access_token.clear();
+                    }
+                    Ok(snapshot)
                 } else {
                     Err(err)
                 }

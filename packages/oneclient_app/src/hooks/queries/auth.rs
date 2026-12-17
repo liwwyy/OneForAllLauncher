@@ -145,6 +145,12 @@ pub(crate) async fn notify_account_added(account: &MinecraftAccount) {
     let Ok(state) = crate::launcher::state() else {
         return;
     };
+    if account.authlib_url().is_some() {
+        let account = account.clone();
+        tokio::spawn(async move {
+            oneclient_core::game::warm_auth_metadata(&account).await;
+        });
+    }
     state
         .services
         .events

@@ -165,6 +165,34 @@ impl CredentialsStore {
         Ok(())
     }
 
+    fn renamed_account(&self, id: Uuid, username: String) -> AuthResult<MinecraftAccount> {
+        validate_offline_username_with_override(&username, false)?;
+        let mut renamed = self.users.get(&id).ok_or(AuthError::AccountNotFound(id))?.clone();
+        if self.users.values().any(|account| account.id != id
+            && account.kind == renamed.kind
+            && account.authlib_url() == renamed.authlib_url()
+            && account.username.eq_ignore_ascii_case(&username))
+        {
+            return Err(AuthError::DuplicateUsername { username });
+        }
+        if renamed.is_offline() {
+            // Wardrobe paths, account selection and last-played references use the stable entry ID.
+            renamed.profile_id = Some(crate::offline_uuid(&username));
+        }
+        renamed.username = username;
+        Ok(renamed)
+    }
+
+    pub async fn rename_account(&mut self, id: Uuid, username: String) -> AuthResult<()> {
+        let renamed = self.renamed_account(id, username)?;
+        let previous = self.users.insert(id, renamed).expect("renamed an existing account");
+        if let Err(error) = self.save().await {
+            self.users.insert(id, previous);
+            return Err(error);
+        }
+        Ok(())
+    }
+
     /// Keeps the entry and its default slot so the UI can offer a sign-in for
     /// this exact account The refresh token is kept too Microsoft sometimes
     /// rejects a good one and the next renewal retries it
@@ -297,6 +325,20 @@ mod provider_identity_tests {
         let restored: CredentialsStore = serde_json::from_str(&raw).unwrap();
         assert_eq!(restored.users[&elyby.id].game_id(), offline.game_id());
         assert_eq!(restored.default_user, Some(offline.id));
+    }
+
+    #[test]
+    fn offline_rename_changes_game_uuid_and_preserves_account_and_wardrobe_keys() {
+        let mut store = CredentialsStore::default();
+        let account = store.add_offline_account("OldName".into()).unwrap();
+        store.add_offline_account("TakenName".into()).unwrap();
+        assert!(matches!(store.renamed_account(account.id, "takenname".into()), Err(AuthError::DuplicateUsername { .. })));
+        let renamed = store.renamed_account(account.id, "NewName".into()).unwrap();
+        assert_eq!(renamed.id, account.id);
+        assert_eq!(renamed.skin_profile_key(), account.skin_profile_key());
+        assert_eq!(renamed.game_id(), crate::offline_uuid("NewName"));
+        assert_ne!(renamed.game_id(), account.game_id());
+        assert_eq!(store.default_user, Some(account.id));
     }
 
     #[test]

@@ -7,7 +7,7 @@ use crate::components::{Button, progress_track};
 use crate::hooks::use_dispatch;
 use crate::hooks::{
     terms_document, terms_is_loading, use_launcher, use_notifications_snapshot,
-    use_settings_snapshot, use_splash, use_terms,
+    use_settings_snapshot, use_splash, use_oneforall_terms, use_terms,
 };
 use crate::i18n::{t, tf};
 use crate::theme::{colors, rounded, text_size};
@@ -69,6 +69,7 @@ impl Component for Startup {
         let settings = use_settings_snapshot();
         let notifications = use_notifications_snapshot();
         let terms = use_terms();
+        let oneforall_terms = use_oneforall_terms();
         let splash = use_splash();
 
         let intro = use_animation(|conf| {
@@ -95,7 +96,7 @@ impl Component for Startup {
             return rect().into_element();
         }
 
-        if launcher.ready && !terms_is_loading(&terms) {
+        if launcher.ready && !terms_is_loading(&terms) && !terms_is_loading(&oneforall_terms) {
             let document = terms_document(&terms);
             let required_terms = document.as_ref().map(|doc| doc.version).unwrap_or(1);
             let required_privacy = document
@@ -104,7 +105,8 @@ impl Component for Startup {
                 .unwrap_or(1);
 
             let stale = settings.settings.accepted_tos_version < required_terms
-                || settings.settings.accepted_privacy_version < required_privacy;
+                || settings.settings.accepted_privacy_version < required_privacy
+                || terms_document(&oneforall_terms).is_some_and(|doc| settings.settings.oneforall_consent.needs_review(doc.version, doc.privacy_version()));
 
             let destination = if !settings.settings.seen_onboarding {
                 Route::OnboardingWelcome {}

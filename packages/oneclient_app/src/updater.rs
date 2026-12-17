@@ -365,7 +365,7 @@ mod tests {
     use std::time::Duration;
 
     use cargo_packager_updater::Config;
-    use oneclient_cli::update::{UPDATER_ENDPOINT, UPDATER_PUBKEY};
+    use oneclient_cli::update::{LEGACY_UPDATER_ENDPOINT, UPDATER_ENDPOINT, UPDATER_PUBKEY};
 
     use super::*;
 
@@ -385,6 +385,10 @@ mod tests {
     fn release_endpoint_belongs_to_this_fork() {
         assert_eq!(
             UPDATER_ENDPOINT,
+            "https://github.com/OneForAllLauncher/OneForAllLauncher/releases/latest/download/latest.json"
+        );
+        assert_eq!(
+            LEGACY_UPDATER_ENDPOINT,
             "https://github.com/liwwyy/OneForAllLauncher/releases/latest/download/latest.json"
         );
         assert!(!UPDATER_PUBKEY.trim().is_empty());

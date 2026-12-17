@@ -9,9 +9,12 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256, Sha512};
 use tokio::io::AsyncReadExt as _;
 
-const RELEASE_API: &str =
-    "https://api.github.com/repos/liwwyy/oneforall-eos-agent/releases?per_page=20";
-const RELEASE_DOWNLOAD: &str = "https://github.com/liwwyy/oneforall-eos-agent/releases/download";
+// This repository ID survives both the owner change and the rename.
+const RELEASE_API: &str = "https://api.github.com/repositories/1493989042/releases?per_page=20";
+const AGENT_REPOSITORIES: &[&str] = &[
+    "liwwyy/oneforall-eos-agent",
+    "OneForAllLauncher/oneforall-helper-agent",
+];
 const SIGNING_KEY: &str = include_str!("../../assets/oneforall-eos-agent.pub");
 const MAX_JAR: usize = 8 * 1024 * 1024;
 const MAX_INDEX: usize = 48 * 1024;
@@ -113,8 +116,25 @@ impl Manifest {
 #[derive(Deserialize)]
 struct GitHubRelease {
     tag_name: String,
+    html_url: String,
     prerelease: bool,
     draft: bool,
+}
+
+impl GitHubRelease {
+    fn stable_candidate(&self, minimum_version: &Version) -> Option<(Version, String)> {
+        let version = Version::parse(self.tag_name.strip_prefix('v')?).ok()?;
+        if self.prerelease || self.draft || !version.pre.is_empty() || &version <= minimum_version {
+            return None;
+        }
+        let repository = AGENT_REPOSITORIES.iter().find(|repository| {
+            self.html_url.eq_ignore_ascii_case(&format!(
+                "https://github.com/{repository}/releases/tag/v{version}"
+            ))
+        })?;
+        let download = format!("https://github.com/{repository}/releases/download/v{version}");
+        Some((version, download))
+    }
 }
 
 pub(super) async fn find_agent(
@@ -123,7 +143,7 @@ pub(super) async fn find_agent(
     java: u32,
     bundled_version: &str,
     updates: bool,
-) -> Option<PathBuf> {
+) -> Option<(PathBuf, Version)> {
     let bundled_version = Version::parse(bundled_version).ok()?;
     let target = Target {
         minecraft: game,
@@ -145,11 +165,11 @@ pub(super) async fn find_agent(
     .await;
     if updates
         && update.is_some()
-        && let Ok(Some((signed, path))) = tokio::time::timeout(
+        && let Ok(Ok(Some((signed, path)))) = tokio::time::timeout(
             Duration::from_secs(7),
             download(
                 &dir,
-                &target,
+                Some(&target),
                 &key,
                 cached
                     .as_ref()
@@ -161,19 +181,119 @@ pub(super) async fn find_agent(
             .await
             .is_ok()
     {
-        return Some(path);
+        let version = signed.verify(&key)?.version;
+        return Some((path, version));
     }
     let cached = cached?;
     let path = cached.cache_path(&dir);
-    cached.valid_jar(&path).await.then_some(path)
+    cached
+        .valid_jar(&path)
+        .await
+        .then_some((path, cached.version))
+}
+
+pub(super) async fn verified_override(
+    path: &Path,
+    game: &str,
+    loader: &str,
+    java: u32,
+) -> Option<(PathBuf, Version)> {
+    if !path.is_absolute() {
+        return None;
+    }
+    let dir = paths::config_dir().ok()?.join("oneforall-eos-agent-cache");
+    let key = PublicKey::from_base64(SIGNING_KEY.trim()).ok()?;
+    let cached = async {
+        let index = read_file(&dir.join(format!("release-{game}.json")), MAX_INDEX).await?;
+        serde_json::from_slice::<SignedRelease>(&index)
+            .ok()?
+            .verify(&key)
+    }
+    .await;
+    let adjacent = async {
+        let parent = path.parent()?;
+        SignedRelease {
+            manifest: String::from_utf8(
+                read_file(&parent.join("agent-release.json"), 16 * 1024).await?,
+            )
+            .ok()?,
+            signature: String::from_utf8(
+                read_file(&parent.join("agent-release.json.minisig"), 1024).await?,
+            )
+            .ok()?,
+        }
+        .verify(&key)
+    }
+    .await;
+    let bytes = read_file(path, MAX_JAR).await?;
+    let target = Target {
+        minecraft: game,
+        loader,
+        java,
+    };
+    let manifest = adjacent
+        .into_iter()
+        .chain(cached)
+        .find(|manifest| manifest.supports(&target) && manifest.matches(&bytes))?;
+    let verified = manifest.cache_path(&dir);
+    if !manifest.valid_jar(&verified).await {
+        polyio::write_atomic(&verified, bytes).await.ok()?;
+    }
+    Some((verified, manifest.version))
+}
+
+pub(super) async fn check_for_updates(bundled: &str) -> Result<Option<Version>, &'static str> {
+    const ERROR: &str = "Could not verify an EOS agent update. Try again later.";
+    let _guard = UPDATE
+        .try_lock()
+        .map_err(|_| "An agent update check is already running.")?;
+    let bundled = Version::parse(bundled).map_err(|_| ERROR)?;
+    let key = PublicKey::from_base64(SIGNING_KEY.trim()).map_err(|_| ERROR)?;
+    let dir = paths::config_dir()
+        .map_err(|_| ERROR)?
+        .join("oneforall-eos-agent-cache");
+    let Some((signed, _)) = tokio::time::timeout(
+        Duration::from_secs(12),
+        download(&dir, None, &key, &bundled),
+    )
+    .await
+    .map_err(|_| ERROR)?
+    .map_err(|_| ERROR)?
+    else {
+        return Ok(None);
+    };
+    let manifest = signed.verify(&key).ok_or(ERROR)?;
+    for runtime in &manifest.compatibility {
+        if !runtime
+            .minecraft
+            .bytes()
+            .all(|c| c.is_ascii_digit() || c == b'.')
+        {
+            continue;
+        }
+        let index = dir.join(format!("release-{}.json", runtime.minecraft));
+        let prior = async {
+            let bytes = read_file(&index, MAX_INDEX).await?;
+            let signed = serde_json::from_slice::<SignedRelease>(&bytes).ok()?;
+            signed.verify(&key)
+        }
+        .await;
+        if prior.is_some_and(|prior| prior.version > manifest.version) {
+            continue;
+        }
+        polyio::write_json_atomic_private(index, &signed)
+            .await
+            .map_err(|_| ERROR)?;
+    }
+    Ok(Some(manifest.version))
 }
 
 async fn download(
     dir: &Path,
-    target: &Target<'_>,
+    target: Option<&Target<'_>>,
     key: &PublicKey,
     minimum_version: &Version,
-) -> Option<(SignedRelease, PathBuf)> {
+) -> Result<Option<(SignedRelease, PathBuf)>, ()> {
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(3))
         .user_agent("OneForAllLauncher/EOS-Agent")
@@ -195,34 +315,38 @@ async fn download(
             }
         }))
         .build()
-        .ok()?;
+        .map_err(|_| ())?;
     let releases: Vec<GitHubRelease> =
-        serde_json::from_slice(&fetch(&client, RELEASE_API, 192 * 1024).await?).ok()?;
-    let mut versions: Vec<Version> = releases
-        .into_iter()
-        .filter(|release| !release.prerelease && !release.draft)
-        .filter_map(|release| Version::parse(release.tag_name.strip_prefix('v')?).ok())
-        .filter(|version| version.pre.is_empty() && version > minimum_version)
+        serde_json::from_slice(&fetch(&client, RELEASE_API, 192 * 1024).await.ok_or(())?)
+            .map_err(|_| ())?;
+    let mut candidates: Vec<_> = releases
+        .iter()
+        .filter_map(|release| release.stable_candidate(minimum_version))
         .collect();
-    versions.sort_unstable_by(|left, right| right.cmp(left));
+    candidates.sort_unstable_by(|(left, _), (right, _)| right.cmp(left));
 
-    for version in versions.into_iter().take(4) {
-        let Some(candidate) = candidate(&client, dir, target, key, version).await else {
+    let has_updates = !candidates.is_empty();
+    for (version, base) in candidates.into_iter().take(4) {
+        let Some(candidate) = candidate(&client, dir, target, key, version, &base).await else {
             continue;
         };
-        return Some(candidate);
+        return Ok(Some(candidate));
     }
-    None
+    if target.is_none() && has_updates {
+        Err(())
+    } else {
+        Ok(None)
+    }
 }
 
 async fn candidate(
     client: &reqwest::Client,
     dir: &Path,
-    target: &Target<'_>,
+    target: Option<&Target<'_>>,
     key: &PublicKey,
     version: Version,
+    base: &str,
 ) -> Option<(SignedRelease, PathBuf)> {
-    let base = format!("{RELEASE_DOWNLOAD}/v{version}");
     let signed = SignedRelease {
         manifest: String::from_utf8(
             fetch(client, &format!("{base}/agent-release.json"), 16 * 1024).await?,
@@ -234,7 +358,7 @@ async fn candidate(
         .ok()?,
     };
     let release = signed.verify(key)?;
-    if release.version != version || !release.supports(target) {
+    if release.version != version || target.is_some_and(|target| !release.supports(target)) {
         return None;
     }
     let path = release.cache_path(dir);
@@ -284,6 +408,34 @@ async fn fetch(client: &reqwest::Client, url: &str, limit: usize) -> Option<Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn discovers_stable_agents_under_both_repository_names() {
+        let minimum = Version::new(0, 3, 0);
+        let mut release = GitHubRelease {
+            tag_name: "v0.3.1".into(),
+            html_url: String::new(),
+            prerelease: false,
+            draft: false,
+        };
+        for repository in AGENT_REPOSITORIES {
+            release.html_url = format!("https://github.com/{repository}/releases/tag/v0.3.1");
+            assert_eq!(
+                release.stable_candidate(&minimum),
+                Some((
+                    Version::new(0, 3, 1),
+                    format!("https://github.com/{repository}/releases/download/v0.3.1")
+                ))
+            );
+        }
+        assert!(release.stable_candidate(&Version::new(0, 3, 1)).is_none());
+        release.draft = true;
+        assert!(release.stable_candidate(&minimum).is_none());
+        release.draft = false;
+        release.html_url =
+            "https://github.com/unknown/oneforall-helper-agent/releases/tag/v0.3.1".into();
+        assert!(release.stable_candidate(&minimum).is_none());
+    }
 
     #[test]
     fn manifest_matches_version_loader_and_java_independently() {

@@ -228,6 +228,15 @@ fn main() {
         Claim::Solo(reason) => unprotected = Some(reason),
     }
 
+    if oneclient_common::paths::config_dir().is_err() {
+        rfd::MessageDialog::new()
+            .set_title(constants::WINDOW_TITLE)
+            .set_description("The OneForAllLauncher accounts and settings folder is unavailable. Reconnect its drive or restore the selected folder and reopen the launcher.")
+            .set_level(rfd::MessageLevel::Error)
+            .show();
+        return;
+    }
+
     let settings = rt.block_on(oneclient_core::settings::store::load_settings(None));
 
     oneclient_common::consent::init(settings.declined_tos);

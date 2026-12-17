@@ -63,6 +63,12 @@ pub async fn launch_cluster_with(
     bundle_budget: Option<Duration>,
 ) -> LauncherResult<LaunchedGame> {
     tracing::info!(cluster_id, search_for_java, "launching cluster");
+    if crate::relocate::in_progress() {
+        return Err(GameError::OneForAllLaunch(
+            "Wait for the folder move before starting Minecraft.",
+        )
+        .into());
+    }
     if account.is_oneforall() {
         super::oneforall::verify_authority(account)?;
     }
@@ -563,12 +569,35 @@ async fn start(
 
     let arg_map = version_info.arguments.clone().unwrap_or_default();
 
+    let authority = account.authlib_url();
+    let mut local_play = authority.is_some() && account.access_token.is_empty();
+    let mut effective_authority = None;
+    let mut metadata = String::new();
+    if let Some(authority) = authority {
+        match super::elyby::metadata(authority, local_play).await? {
+            super::elyby::Metadata::Online {
+                authority,
+                document,
+            } => {
+                effective_authority = Some(authority);
+                metadata = document;
+            }
+            super::elyby::Metadata::Unreachable(cached) => {
+                local_play = true;
+                metadata = cached.unwrap_or_default();
+            }
+        }
+    }
     oneclient_cluster::logs::censor_username(&account.username);
 
     let mut mc_args = arguments::minecraft_arguments(
         arg_map.get(&ArgumentType::Game).map(Vec::as_slice),
         version_info.minecraft_arguments.as_deref(),
-        &account.access_token,
+        if local_play {
+            "0"
+        } else {
+            &account.access_token
+        },
         &account.username,
         account.game_id(),
         &version.id,
@@ -601,7 +630,9 @@ async fn start(
     .await?;
 
     let local_skin = crate::local_skin::launch_files(account).await?;
-    let can_force_skin = local_skin.as_ref().is_some_and(|appearance| appearance.skin.is_some())
+    let can_force_skin = local_skin
+        .as_ref()
+        .is_some_and(|appearance| appearance.skin.is_some())
         || account.is_elyby()
         || account.is_custom();
     let force_skin = if can_force_skin {
@@ -634,8 +665,9 @@ async fn start(
         java.major,
     )?;
 
+    let mut agent_launch = None;
     if account.is_oneforall() {
-        let arguments = super::oneforall::prepare(
+        let (arguments, selected_agent) = super::oneforall::prepare(
             &version.id,
             cluster.mc_loader,
             loader_version_id,
@@ -643,10 +675,12 @@ async fn start(
             &client_jar,
             &classpaths,
             &jvm_args,
+            local_play,
         )
         .await?;
         jvm_args.retain(|argument| !argument.starts_with("-Dpolyplus.apiUrl="));
         jvm_args.splice(..0, arguments);
+        agent_launch = Some(selected_agent);
         jvm_args.push(format!("-Doneforall.accountId={}", account.id));
     }
 
@@ -655,12 +689,23 @@ async fn start(
         let slim = appearance.slim;
         jvm_args.push(format!("-javaagent:{}", jar.display()));
         jvm_args.push("-Doneforall.localSkin.offlineAccount=true".into());
-        if let Some(skin) = appearance.skin { jvm_args.push(format!("-Doneforall.localSkin.path={}", skin.display())); }
-        if let Some(cape) = appearance.cape { jvm_args.push(format!("-Doneforall.localSkin.cape={}", cape.display())); }
+        if let Some(skin) = appearance.skin {
+            jvm_args.push(format!("-Doneforall.localSkin.path={}", skin.display()));
+        }
+        if let Some(cape) = appearance.cape {
+            jvm_args.push(format!("-Doneforall.localSkin.cape={}", cape.display()));
+        }
         jvm_args.push(format!("-Doneforall.localSkin.slim={slim}"));
         jvm_args.push(format!("-Doneforall.localSkin.uuid={}", account.game_id()));
-        jvm_args.push(format!("-Doneforall.localSkin.username={}", account.username));
-        jvm_args.push(format!("-Doneforall.localSkin.ornithe189={}", cluster.mc_version == "1.8.9" && cluster.mc_loader == oneclient_common::GameLoader::Ornithe));
+        jvm_args.push(format!(
+            "-Doneforall.localSkin.username={}",
+            account.username
+        ));
+        jvm_args.push(format!(
+            "-Doneforall.localSkin.ornithe189={}",
+            cluster.mc_version == "1.8.9"
+                && cluster.mc_loader == oneclient_common::GameLoader::Ornithe
+        ));
     }
 
     let mods_dir = paths::cluster_mods_dir(&cluster.folder_name)?;
@@ -689,15 +734,36 @@ async fn start(
         format!("-XX:ErrorFile={}%p.log", error_file.replace('%', "%%")),
     );
 
-    if let Some(auth_url) = account.authlib_url() {
+    if local_play {
+        jvm_args.retain(|argument| !argument.starts_with("-Dpolyplus.apiUrl="));
+        jvm_args.push("-Dpolyplus.apiUrl=https://127.0.0.1:1".into());
+        if !metadata.is_empty()
+            && let Some(auth_url) = authority
+            && let Some(argument) = super::elyby::cached_java_argument(auth_url).await
+        {
+            jvm_args.push(argument);
+            jvm_args.push(format!("-Dauthlibinjector.yggdrasil.prefetched={metadata}"));
+        }
+    } else if let Some(auth_url) = effective_authority.as_deref() {
         jvm_args.push(super::elyby::java_argument(state, auth_url).await?);
+        if !metadata.is_empty() {
+            jvm_args.push(format!("-Dauthlibinjector.yggdrasil.prefetched={metadata}"));
+        }
     }
-    match super::elyby::skin_argument(account, force_skin).await {
+    match if local_play {
+        Ok(None)
+    } else {
+        super::elyby::skin_argument(account, force_skin).await
+    } {
         Ok(Some(agent)) => {
             if force_skin {
                 jvm_args.push(format!(
                     "-Doneforall.forceSkin={}",
-                    if account.is_offline() { "local" } else { "provider" }
+                    if account.is_offline() {
+                        "local"
+                    } else {
+                        "provider"
+                    }
                 ));
             }
             jvm_args.push(agent);
@@ -735,8 +801,14 @@ async fn start(
 
     apply_env(&mut command, &profile);
 
-    if account.is_oneforall() {
-        for key in ["POLYPLUS_TOKEN", "POLYPLUS_TOKEN_PROFILE", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"] {
+    if account.is_oneforall() || local_play {
+        for key in [
+            "POLYPLUS_TOKEN",
+            "POLYPLUS_TOKEN_PROFILE",
+            "JAVA_TOOL_OPTIONS",
+            "JDK_JAVA_OPTIONS",
+            "_JAVA_OPTIONS",
+        ] {
             command.env_remove(key);
         }
     } else if let Some(token) = oneclient_polyplus::api::launch_token(account).await {
@@ -824,7 +896,16 @@ async fn start(
         Some(program) => GameError::wrapper_spawn(program, &err),
         None => GameError::Spawn(err.to_string()),
     })?;
+    if authority.is_some() {
+        events.emit(oneclient_events::Signal::AccountLocalPlay {
+            account: account.id,
+            active: local_play,
+        });
+    }
     let pid = child.id();
+    if let Some(agent) = agent_launch {
+        agent.record().await;
+    }
 
     stage(LaunchStage::Running);
     state.games.set_pid(cluster_id, pid);

@@ -148,11 +148,28 @@ pub(crate) fn onboarding_page(
     content: impl IntoElement,
     nav: impl IntoElement,
 ) -> impl IntoElement {
+    onboarding_page_inner(illustration, content, nav, false)
+}
+
+pub(crate) fn onboarding_scrollable_page(
+    illustration: impl IntoElement,
+    content: impl IntoElement,
+    nav: impl IntoElement,
+) -> impl IntoElement {
+    onboarding_page_inner(illustration, content, nav, true)
+}
+
+fn onboarding_page_inner(
+    illustration: impl IntoElement,
+    content: impl IntoElement,
+    nav: impl IntoElement,
+    always_scroll: bool,
+) -> impl IntoElement {
     // Below this width the illustration would squeeze the step into a sliver, so it drops out
     // and the step takes the whole width, scrolling if it is still too tall
     let size = *Platform::get().current_window().root_size.read();
     let compact = size.width < COMPACT_PAGE_WIDTH;
-    let scrollable = onboarding_needs_scroll(size.width, size.height);
+    let scrollable = always_scroll || onboarding_needs_scroll(size.width, size.height);
 
     let body = if compact {
         ScrollView::new()

@@ -62,6 +62,42 @@ pub async fn fetch_terms(net: &RequestClient) -> LauncherResult<TermsDocument> {
     Ok(fetched.json()?)
 }
 
+pub async fn fetch_oneforall_terms(net: &RequestClient) -> LauncherResult<TermsDocument> {
+    let url = "https://liwwyy.github.io/oneforalllauncher/legal/documents.json";
+    let cache = paths::caches_dir()?.join("ONEFORALL-TERMS.json");
+    let document: TermsDocument = match fetch_cached(net, url, &cache, EtagPolicy::Defer).await {
+        Ok(Some(response)) => response.json().unwrap_or_else(|_| bundled_oneforall_terms()),
+        _ => bundled_oneforall_terms(),
+    };
+    let published = |kind: &str, version: u32| {
+        format!("https://liwwyy.github.io/oneforalllauncher/legal/{kind}/v{version}/")
+    };
+    if document.version == 0 || document.privacy_version.unwrap_or_default() == 0
+        || document.terms.trim().is_empty() || document.privacy_body().is_none()
+        || document.terms_url.as_deref() != Some(published("terms", document.version).as_str())
+        || document.privacy_url.as_deref() != Some(published("privacy", document.privacy_version()).as_str())
+    {
+        return Err(invalid_oneforall_terms());
+    }
+    Ok(document)
+}
+
+fn bundled_oneforall_terms() -> TermsDocument {
+    TermsDocument {
+        version: 1,
+        privacy_version: Some(1),
+        updated_at: Some("2026-12-17".into()),
+        terms: include_str!("../../../docs/legal/terms-v1.md").into(),
+        privacy: Some(include_str!("../../../docs/legal/privacy-v1.md").into()),
+        terms_url: Some("https://liwwyy.github.io/oneforalllauncher/legal/terms/v1/".into()),
+        privacy_url: Some("https://liwwyy.github.io/oneforalllauncher/legal/privacy/v1/".into()),
+    }
+}
+
+fn invalid_oneforall_terms() -> LauncherError {
+    LauncherError::InvalidSettingsProfile { reason: "Published OneForAll documents are unavailable".into() }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

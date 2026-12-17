@@ -1340,7 +1340,7 @@ impl Component for WardrobeBody {
             return centered_spinner(t("oneclient.wardrobe.page.loading"));
         }
 
-        let current_section = if data.library_available() {
+        let current_section = if data.offline || data.library_available() {
             *section.read()
         } else {
             Section::Cosmetics
@@ -1468,7 +1468,7 @@ impl Component for WardrobeBody {
             .font_size(text_size(24.))
             .font_weight(FontWeight::SEMI_BOLD)
             .color(colors::fg_primary());
-        let title = if offline && !self.oneforall {
+        let title = if offline || self.oneforall {
             rect()
                 .vertical()
                 .width(Size::flex(1.0))
@@ -1481,14 +1481,14 @@ impl Component for WardrobeBody {
                         .child(title)
                         .child(
                             label()
-                                .text(t("fork.wardrobe.local_label"))
+                                .text(if self.oneforall { "OneForAll" } else { t("fork.wardrobe.local_label") })
                                 .font_size(text_size(14.))
                                 .color(colors::fg_secondary()),
                         ),
                 )
                 .child(
                     label()
-                        .text(t("fork.wardrobe.local_only_notice"))
+                        .text(t(if self.oneforall { "fork.wardrobe.oneforall_notice" } else { "fork.wardrobe.local_only_notice" }))
                         .width(Size::fill())
                         .font_size(text_size(12.))
                         .color(colors::fg_secondary()),
@@ -2015,9 +2015,7 @@ impl Header {
         let history = *show_history.read() && store_enabled;
         let sections: Vec<(Section, &str, IconType)> = if data.offline {
             let mut tabs = section_tabs().to_vec();
-            if data.oneforall {
-                tabs.retain(|(section, _, _)| *section != Section::Cosmetics);
-            }
+            tabs.retain(|(section, _, _)| *section != Section::Cosmetics);
             tabs.push((
                 Section::Capes,
                 t("fork.wardrobe.capes_tab"),
@@ -2669,6 +2667,37 @@ fn custom_capes(ctx: &GridCtx) -> Vec<Block> {
 
 fn cape_groups(ctx: &GridCtx) -> Vec<Block> {
     let data = ctx.data;
+    if data.oneforall {
+        let mut blocks = Vec::new();
+        for (vanilla, heading) in [
+            (false, t("fork.wardrobe.oneforall_capes")),
+            (true, t("oneclient.wardrobe.capes.minecraft.title")),
+        ] {
+            blocks.push(Block::heading(heading, ""));
+            if let Some(look) = &data.look {
+                let cards: Vec<_> = look.capes.iter()
+                    .filter(|cape| cape.id.starts_with("vanilla-") == vanilla && data.matches(&cape.alias))
+                    .map(|cape| Card::Mojang(cape.id.clone()))
+                    .collect();
+                if cards.is_empty() {
+                    blocks.push(Block::notice(t(if data.query.trim().is_empty() && !vanilla {
+                        "fork.wardrobe.oneforall_capes.empty"
+                    } else if data.query.trim().is_empty() {
+                        "oneclient.wardrobe.capes.minecraft.empty"
+                    } else {
+                        "oneclient.wardrobe.capes.minecraft.no_match"
+                    })));
+                } else {
+                    blocks.push(ctx.grid(cards));
+                }
+            } else {
+                blocks.push(Block::notice(data.look_error.clone().unwrap_or_else(|| {
+                    t("oneclient.wardrobe.capes.minecraft.loading").into()
+                })));
+            }
+        }
+        return blocks;
+    }
     let searching = !data.query.trim().is_empty();
     let mojang_matches = data.look.as_ref().map(|look| {
         look.capes
@@ -2697,14 +2726,8 @@ fn cape_groups(ctx: &GridCtx) -> Vec<Block> {
         Vec::new()
     };
     out.push(Block::heading(
-        if data.oneforall {
-            "OneForAll capes"
-        } else {
-            t("oneclient.wardrobe.capes.minecraft.title")
-        },
-        if data.oneforall {
-            "Choose a cape approved by your OneForAll account server."
-        } else if data.offline {
+        t("oneclient.wardrobe.capes.minecraft.title"),
+        if data.offline {
             t("fork.wardrobe.capes_description")
         } else {
             t("oneclient.wardrobe.capes.minecraft.description")
@@ -2719,11 +2742,7 @@ fn cape_groups(ctx: &GridCtx) -> Vec<Block> {
         (Some(look), _) => {
             let capes = mojang_matches.unwrap_or_default();
             if look.capes.is_empty() {
-                out.push(Block::notice(if data.oneforall {
-                    "Your OneForAll account server has no approved capes."
-                } else {
-                    t("oneclient.wardrobe.capes.minecraft.empty")
-                }));
+                out.push(Block::notice(t("oneclient.wardrobe.capes.minecraft.empty")));
             } else if capes.is_empty() {
                 out.push(Block::notice(t(
                     "oneclient.wardrobe.capes.minecraft.no_match",

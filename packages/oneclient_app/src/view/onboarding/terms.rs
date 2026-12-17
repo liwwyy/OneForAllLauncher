@@ -8,14 +8,14 @@ use crate::components::{
 };
 use crate::hooks::{
     TermsQuery, has_migration_data, terms_document, terms_error, terms_is_loading, use_dispatch,
-    use_migration, use_onboarding_selection, use_settings_snapshot, use_terms,
+    use_oneforall_terms, use_migration, use_onboarding_selection, use_settings_snapshot, use_terms,
 };
 use crate::i18n::t;
 use crate::platform::open_url;
 use crate::routes::Route;
 use crate::theme::{colors, rounded, text_size};
 use crate::ui::border_all_color;
-use crate::view::onboarding::{onboarding_illustration, onboarding_page, step_heading};
+use crate::view::onboarding::{onboarding_illustration, onboarding_scrollable_page, step_heading};
 
 #[derive(Clone, Copy, PartialEq)]
 enum LegalTab {
@@ -38,6 +38,24 @@ impl Component for OnboardingTerms {
         let loading = terms_is_loading(&query);
 
         let tab = use_state(|| LegalTab::Terms);
+        let oneforall_tab = use_state(|| LegalTab::Terms);
+        let oneforall = use_oneforall_terms();
+        let oneforall_document = terms_document(&oneforall);
+        let oneforall_loading = terms_is_loading(&oneforall);
+        let oneforall_versions = oneforall_document.as_ref().map(|doc| (doc.version, doc.privacy_version()));
+        let oneforall_body = if oneforall_loading {
+            loading_body()
+        } else if let Some(doc) = &oneforall_document {
+            match *oneforall_tab.read() {
+                LegalTab::Terms => markdown_body(&doc.terms),
+                LegalTab::Privacy => markdown_body(doc.privacy_body().unwrap_or_default()),
+            }
+        } else {
+            match *oneforall_tab.read() {
+                LegalTab::Terms => markdown_body(include_str!("../../../../../docs/legal/terms-v1.md")),
+                LegalTab::Privacy => markdown_body(include_str!("../../../../../docs/legal/privacy-v1.md")),
+            }
+        };
         let confirming_decline = use_state(|| false);
 
         let returning = settings.seen_onboarding;
@@ -48,12 +66,13 @@ impl Component for OnboardingTerms {
         } else {
             Route::OnboardingLanguage {}
         };
-        let back = (!returning).then(|| {
-            if *use_onboarding_selection().picks_location.read() {
-                Route::OnboardingLocation {}
-            } else {
-                Route::OnboardingWelcome {}
-            }
+        let selection = use_onboarding_selection();
+        let back = Some(if returning {
+            Route::Home {}
+        } else if *selection.picks_location.read() {
+            Route::OnboardingLocation {}
+        } else {
+            Route::OnboardingWelcome {}
         });
 
         let terms_version = document.as_ref().map(|doc| doc.version).unwrap_or(1);
@@ -71,14 +90,17 @@ impl Component for OnboardingTerms {
             .unwrap_or_else(|| oneclient_common::constants::PRIVACY_URL.to_string());
 
         let privacy_body = document.as_ref().and_then(|doc| doc.privacy_body());
-        let tabs = privacy_body.is_some().then(|| tab_switcher(tab));
+        let accept_enabled = !loading && !oneforall_loading
+            && document.as_ref().is_some_and(|doc| doc.version > 0 && doc.privacy_version() > 0 && !doc.terms.trim().is_empty() && doc.privacy_body().is_some())
+            && oneforall_versions.is_some();
 
         let body = if loading {
             loading_body()
         } else if let Some(document) = document.as_ref() {
             match (*tab.read(), privacy_body) {
                 (LegalTab::Privacy, Some(privacy)) => markdown_body(privacy),
-                _ => markdown_body(&document.terms),
+                (LegalTab::Privacy, None) => fallback_body(None, query.clone()),
+                (LegalTab::Terms, _) => markdown_body(&document.terms),
             }
         } else {
             fallback_body(error.as_deref(), query)
@@ -100,18 +122,33 @@ impl Component for OnboardingTerms {
                     t("oneclient.onboarding.terms.subtitle")
                 },
             ))
-            .maybe_child(tabs)
+            .child(step_heading(t("fork.legal.polyfrost"), t("fork.legal.polyfrost.description")))
+            .child(tab_switcher(tab))
             .child(body)
-            .child(link_row(terms_url, privacy_url))
+            .child(link_row(Some(terms_url), Some(privacy_url)))
+            .child(rect().width(Size::fill()).height(Size::px(1.)).background(colors::component_border()))
+            .child(step_heading("OneForAll", t("fork.legal.oneforall.description")))
+            .child(tab_switcher(oneforall_tab))
+            .child(oneforall_body)
+            .child(link_row(
+                oneforall_document.as_ref().and_then(|doc| doc.terms_url.clone()),
+                oneforall_document.as_ref().and_then(|doc| doc.privacy_url.clone()),
+            ))
+            .child(label().text(t("fork.legal.notice")).width(Size::fill()).font_size(text_size(13.)))
+            .maybe_child((!oneforall_loading && oneforall_document.is_none()).then(|| {
+                Button::new().secondary().small().text(t("fork.legal.draft"))
+                    .on_press(move |_| oneforall.invalidate())
+            }))
             .into_element();
 
         let accept_dispatch = dispatch.clone();
         let accept_next = next.clone();
         let nav = terms_nav(
             back,
-            !loading,
+            accept_enabled,
             move || {
-                accept_dispatch.accept_tos(terms_version, privacy_version);
+                let Some((terms, privacy)) = oneforall_versions else { return; };
+                accept_dispatch.accept_tos(terms_version, privacy_version, terms, privacy);
                 let _ = RouterContext::get().replace(accept_next.clone());
             },
             move || {
@@ -131,7 +168,7 @@ impl Component for OnboardingTerms {
         rect()
             .width(Size::fill())
             .height(Size::fill())
-            .child(onboarding_page(
+            .child(onboarding_scrollable_page(
                 onboarding_illustration(IconType::OnboardingTerms),
                 content,
                 nav,
@@ -251,7 +288,7 @@ fn fallback_body(error: Option<&str>, query: UseQuery<TermsQuery>) -> Element {
     .into_element()
 }
 
-fn link_row(terms_url: String, privacy_url: String) -> impl IntoElement {
+fn link_row(terms_url: Option<String>, privacy_url: Option<String>) -> impl IntoElement {
     rect()
         .horizontal()
         .width(Size::fill())
@@ -267,11 +304,12 @@ fn link_row(terms_url: String, privacy_url: String) -> impl IntoElement {
         .into_element()
 }
 
-fn external_link_button(text: &'static str, url: String) -> impl IntoElement {
+fn external_link_button(text: &'static str, url: Option<String>) -> impl IntoElement {
     Button::new()
         .secondary()
         .small()
-        .on_press(move |_| open_url(&url))
+        .enabled(url.is_some())
+        .on_press(move |_| { if let Some(url) = &url { open_url(url); } })
         .text(text)
         .child(Icon::new(IconType::LinkExternal01).size(14.))
 }

@@ -117,7 +117,7 @@ pub async fn resolve(picked: &Path) -> Result<PathBuf, String> {
 
 /// Reuse explicitly picked existing libraries, including custom roots named "data".
 /// The read-only probe must not initialize or migrate a database during browsing.
-pub(crate) async fn contains_launcher_library(dir: &Path) -> Result<bool, String> {
+pub async fn contains_launcher_library(dir: &Path) -> Result<bool, String> {
     let file = dir.join(paths::DATABASE_FILE);
     if !file.is_file() {
         return Ok(false);
@@ -136,9 +136,9 @@ pub(crate) async fn contains_launcher_library(dir: &Path) -> Result<bool, String
 }
 
 pub fn default_path() -> Result<PathBuf, String> {
-    paths::config_dir()
+    paths::default_game_folder()
         .map(Path::to_path_buf)
-        .map_err(|err| format!("Couldn't work out where OneClient keeps its settings: {err}"))
+        .map_err(|err| format!("Couldn't resolve the default game library: {err}"))
 }
 
 #[must_use]
@@ -173,10 +173,11 @@ pub async fn check_exact(path: &Path) -> Result<DataDirCheck, String> {
         polyio::remove_dir(&path).await.ok();
     }
 
-    Ok(DataDirCheck {
-        warning: low_space_warning(&path),
-        path,
-    })
+    let destination = path.clone();
+    let warning = tokio::task::spawn_blocking(move || low_space_warning(&destination))
+        .await
+        .map_err(|err| err.to_string())?;
+    Ok(DataDirCheck { warning, path })
 }
 
 pub async fn apply(picked: Option<PathBuf>) -> Result<(), String> {
@@ -255,13 +256,56 @@ fn low_space_warning(path: &Path) -> Option<String> {
 }
 
 pub(crate) fn available_space(path: &Path) -> Option<u64> {
-    let target = polyio::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    // A new library may not exist yet. Its closest existing parent is on the
+    // destination filesystem. Probe just that filesystem, not every mount.
+    for candidate in path.ancestors() {
+        match std::fs::metadata(candidate) {
+            Ok(_) => return filesystem_available_space(candidate),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
+    }
+    None
+}
 
-    sysinfo::Disks::new_with_refreshed_list()
-        .iter()
-        .filter(|disk| target.starts_with(disk.mount_point()))
-        .max_by_key(|disk| disk.mount_point().as_os_str().len())
-        .map(sysinfo::Disk::available_space)
+#[cfg(unix)]
+fn filesystem_available_space(path: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut stats = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // The path is NUL-terminated and statvfs initializes the output on success.
+    unsafe {
+        if libc::statvfs(path.as_ptr(), stats.as_mut_ptr()) != 0 {
+            return None;
+        }
+        let stats = stats.assume_init();
+        u64::try_from(u128::from(stats.f_bavail) * u128::from(stats.f_frsize)).ok()
+    }
+}
+
+#[cfg(windows)]
+fn filesystem_available_space(path: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+
+    let path: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let mut available = 0;
+    // The path is NUL-terminated. Only the caller's available bytes are needed.
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(
+            path.as_ptr(),
+            &mut available,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    (ok != 0).then_some(available)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn filesystem_available_space(_: &Path) -> Option<u64> {
+    None
 }
 
 #[cfg(test)]

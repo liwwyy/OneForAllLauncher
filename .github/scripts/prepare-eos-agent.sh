@@ -2,7 +2,8 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-repo=liwwyy/oneforall-eos-agent
+# This signer belongs to the pinned artifact, even after the repository moves.
+attestation_repo=liwwyy/oneforall-eos-agent
 read -r version < packages/oneclient_core/assets/oneforall-eos-agent-version.txt
 tag="v$version"
 file="oneforall-eos-agent-$version.jar"
@@ -16,6 +17,11 @@ if [[ -f "$dir/verified.sha256" ]] &&
     exit
 fi
 
+repo=$(gh api repositories/1493989042 --jq .full_name)
+case "$repo" in
+    liwwyy/oneforall-eos-agent|OneForAllLauncher/oneforall-helper-agent) ;;
+    *) printf 'Unexpected EOS agent repository: %s\n' "$repo" >&2; exit 1 ;;
+esac
 staging=$(mktemp -d "$dir/.download.XXXXXX")
 trap 'rm -rf -- "$staging"' EXIT
 test "$(gh release view "$tag" --repo "$repo" --json isDraft,isPrerelease \
@@ -23,9 +29,16 @@ test "$(gh release view "$tag" --repo "$repo" --json isDraft,isPrerelease \
 gh release download "$tag" --repo "$repo" --dir "$staging" \
     --pattern "$file" --pattern agent-release.json --pattern agent-release.json.minisig
 digest=$(python3 .github/scripts/verify-eos-agent.py "$staging")
-gh attestation verify "$staging/$file" --repo "$repo" \
-    --source-ref "refs/tags/$tag" --signer-workflow "$repo/.github/workflows/prerelease.yml" \
-    --deny-self-hosted-runners >&2
+attestation_args=()
+if [[ -n "${ONEFORALL_EOS_ATTESTATION_BUNDLE:-}" ]]; then
+    attestation_args+=(--bundle "$ONEFORALL_EOS_ATTESTATION_BUNDLE")
+fi
+if [[ -n "${ONEFORALL_EOS_TRUSTED_ROOT:-}" ]]; then
+    attestation_args+=(--custom-trusted-root "$ONEFORALL_EOS_TRUSTED_ROOT")
+fi
+gh attestation verify "$staging/$file" --repo "$attestation_repo" \
+    --source-ref "refs/tags/$tag" --signer-workflow "$attestation_repo/.github/workflows/prerelease.yml" \
+    --deny-self-hosted-runners "${attestation_args[@]}" >&2
 printf '%s\n' "$digest" > "$staging/verified.sha256"
 mv "$staging/"* "$dir/"
 printf '%s\n' "$dir/$file"
