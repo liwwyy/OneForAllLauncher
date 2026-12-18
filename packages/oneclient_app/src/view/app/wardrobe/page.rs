@@ -26,7 +26,7 @@ use super::parts::{
 use super::preview::{HistoryList, RightColumn};
 use crate::components::{
     Button, Dropdown, Icon, IconType, ScrollArea, ScrollAreaCtx, Spinner, TextInput,
-    centered_spinner,
+    centered_spinner, dropped_skin,
 };
 use crate::hooks::wardrobe::{
     CosmeticBundleKeys as BundleKeys, DraslLookQuery, MojangLookQuery, OutfitsQuery,
@@ -1048,6 +1048,20 @@ impl Component for Wardrobe {
         let current = use_current_account();
         let account = try_default_account(&current);
 
+        let can_add_skin = query_is_loading(&current)
+            || account
+                .as_ref()
+                .is_some_and(|account| account.is_microsoft() || account.is_offline() || account.is_oneforall());
+        let skin_dropped = dropped_skin().read().is_some();
+        use_side_effect_with_deps(
+            &(can_add_skin, skin_dropped),
+            move |&(can_add_skin, skin_dropped)| {
+                if skin_dropped && !can_add_skin {
+                    dropped_skin().set(None);
+                }
+            },
+        );
+
         let body = match account {
             Some(account)
                 if account.is_microsoft() || account.is_offline() || account.is_oneforall() =>
@@ -1216,6 +1230,24 @@ impl Component for WardrobeBody {
             deleting: use_state(|| None::<(Selection, String, WardrobeAction)>),
             action,
         };
+
+        let skin_dropped = dropped_skin().read().is_some();
+        use_side_effect_with_deps(&skin_dropped, move |&skin_dropped| {
+            if skin_dropped {
+                let (mut section, mut show_history, mut show_cart, mut status, mut adding_skin) = (
+                    section,
+                    show_history,
+                    shared.show_cart,
+                    shared.status,
+                    shared.adding_texture,
+                );
+                section.set(Section::Skins);
+                show_history.set(false);
+                show_cart.set(false);
+                status.set(None);
+                adding_skin.set(Some(Kind::Skin));
+            }
+        });
 
         let local = settled_or_loading(&local_query);
         let local_error = query_error(&local_query);
@@ -2201,7 +2233,7 @@ impl Header {
             .width(Size::fill())
             .spacing(10.)
             .child(top)
-            .child(bottom)
+            .maybe_child((history || current == Section::Cosmetics).then_some(bottom))
             .into_element()
     }
 }

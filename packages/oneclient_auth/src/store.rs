@@ -5,7 +5,7 @@ use uuid::Uuid;
 use oneclient_common::paths;
 
 use crate::data::{AccountKind, MinecraftAccount};
-use crate::error::{AuthError, AuthResult};
+use crate::error::{AuthError, AuthResult, MinecraftAuthError};
 use crate::offline::{offline_account, validate_offline_username_with_override};
 
 #[derive(Debug, serde::Serialize, serde::Deserialize, Default)]
@@ -293,9 +293,13 @@ pub(crate) fn is_transient_auth_error(err: &AuthError) -> bool {
     if let AuthError::Elyby(error) = err {
         return error.is_transient();
     }
+    matches!(err, AuthError::Minecraft(error) if is_transient_microsoft_error(error))
+}
+
+pub(crate) fn is_transient_microsoft_error(err: &MinecraftAuthError) -> bool {
     matches!(
         err,
-        AuthError::Minecraft(crate::error::MinecraftAuthError::RequestError { source, .. })
+        MinecraftAuthError::RequestError { source, .. }
             if source.is_connect() || source.is_timeout()
     )
 }

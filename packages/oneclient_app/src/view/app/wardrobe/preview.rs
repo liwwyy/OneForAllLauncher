@@ -14,7 +14,7 @@ use super::page::{
 use super::parts::{BACK_YAW, CapeSource, CoverThumb, FRONT_YAW, LookThumb, money, price_label};
 use crate::components::{
     Button, ColorPicker, ColorSlot, Icon, IconType, ScrollArea, Segment, SegmentedControl,
-    TextInput,
+    TextInput, dropped_skin,
 };
 use crate::hooks::wardrobe::{
     CapeImportSource, ColorEdit, CosmeticBundleKeys, WardrobeAction, use_cosmetic_bundle,
@@ -1638,6 +1638,17 @@ impl Component for AddTexturePanel {
         let mut file = use_state(|| None::<PathBuf>);
         let slim = use_state(|| false);
         let mut message = use_state(|| None::<String>);
+
+        let mut skin_drop = dropped_skin();
+        let incoming = if cape { None } else { skin_drop.read().clone() };
+        use_side_effect_with_deps(&incoming, move |incoming| {
+            if let Some(path) = incoming {
+                let mut source = source;
+                source.set(TextureSource::File);
+                file.set(Some(path.clone()));
+                skin_drop.set(None);
+            }
+        });
 
         let account = self.account;
         let close = self.on_close.clone();
