@@ -1,3 +1,11 @@
+## OneForAllLauncher 2.16.0 — upstream OneClient 2.16.0
+
+- Updated to OneClient 2.16.0, including bundle update fixes, dropping skin PNGs into Wardrobe, and instance duplication.
+- Added automatic same-profile local play for temporary OneForAll, Ely.by, and custom account service outages.
+- Improved OneForAll onboarding, account editing, and wardrobe controls. The launcher now presents the Helper agent settings and supports manual agent update checks.
+- Separated accounts and settings from game library moves. Game library Reset remembers the folder selected during onboarding.
+- Updated release discovery for the OneForAllLauncher GitHub organization while preserving the existing updater signing key.
+
 ## OneForAllLauncher 2.15.0 — upstream OneClient 2.15.0
 
 - Sign into OneForAll during setup or from Account Settings using your browser or a Drasl Minecraft Token. Use the Wardrobe to change your skin, equip an approved cape, and save outfits.
