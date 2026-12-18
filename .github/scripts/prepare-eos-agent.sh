@@ -29,6 +29,13 @@ test "$(gh release view "$tag" --repo "$repo" --json isDraft,isPrerelease \
 gh release download "$tag" --repo "$repo" --dir "$staging" \
     --pattern "$file" --pattern agent-release.json --pattern agent-release.json.minisig
 digest=$(python3 .github/scripts/verify-eos-agent.py "$staging")
+# GitHub no longer serves the pre-transfer attestation for this pinned release.
+# Verify its historical provenance with the same signer and source-ref constraints.
+proof_dir=".github/attestations/eos-agent-$tag"
+if [[ -f "$proof_dir/provenance.jsonl" ]]; then
+    ONEFORALL_EOS_ATTESTATION_BUNDLE=${ONEFORALL_EOS_ATTESTATION_BUNDLE:-$proof_dir/provenance.jsonl}
+    ONEFORALL_EOS_TRUSTED_ROOT=${ONEFORALL_EOS_TRUSTED_ROOT:-$proof_dir/trusted-root.jsonl}
+fi
 attestation_args=()
 if [[ -n "${ONEFORALL_EOS_ATTESTATION_BUNDLE:-}" ]]; then
     attestation_args+=(--bundle "$ONEFORALL_EOS_ATTESTATION_BUNDLE")
