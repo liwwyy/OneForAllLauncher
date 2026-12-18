@@ -549,6 +549,18 @@ jobs:
         run: |
           set -euo pipefail
           cp "flatpak-input/OneForAllLauncher_${VERSION}_linux_x86_64.deb" distribution/flatpak/oneforall-launcher.deb
+      - name: Initialize a writable Flatpak installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Updating runtimes baked into the container can fail across overlay layers.
+          flatpak_root="$(mktemp -d "$RUNNER_TEMP/oneforall-flatpak.XXXXXX")"
+          export FLATPAK_SYSTEM_DIR="$flatpak_root/install"
+          export FLATPAK_SYSTEM_CACHE_DIR="$flatpak_root/cache"
+          mkdir -p "$FLATPAK_SYSTEM_DIR" "$FLATPAK_SYSTEM_CACHE_DIR"
+          flatpak remote-add --system --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          printf 'FLATPAK_SYSTEM_DIR=%s\nFLATPAK_SYSTEM_CACHE_DIR=%s\n' \
+            "$FLATPAK_SYSTEM_DIR" "$FLATPAK_SYSTEM_CACHE_DIR" >> "$GITHUB_ENV"
       - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
         with:
           bundle: OneForAllLauncher_${{ env.VERSION }}_linux_x86_64.flatpak
