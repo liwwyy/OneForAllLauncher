@@ -27,6 +27,7 @@ jobs:
       contents: read
     outputs:
       version: ${{ steps.version.outputs.version }}
+      asset_version: ${{ steps.version.outputs.asset_version }}
       tag: ${{ steps.version.outputs.tag }}
       should_release: ${{ steps.version.outputs.should_release }}
     steps:
@@ -39,6 +40,7 @@ jobs:
           set -euo pipefail
           VERSION="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
           TAG="oneforall-$VERSION"
+          echo "asset_version=${VERSION//+/_}" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF" = "refs/heads/ci/release-candidate" ]; then
             echo "should_release=true" >> "$GITHUB_OUTPUT"
             echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -363,14 +365,14 @@ jobs:
         shell: bash
         env:
           OUT_DIR: ${{ steps.outdir.outputs.dir }}
-          VERSION: ${{ needs.prepare.outputs.version }}
+          ASSET_VERSION: ${{ needs.prepare.outputs.asset_version }}
           OS_KEY: ${{ matrix.os_key }}
           ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
           shopt -s nullglob
           mkdir -p dist
-          prefix="OneForAllLauncher_${VERSION}_${OS_KEY}_${ARCH}"
+          prefix="OneForAllLauncher_${ASSET_VERSION}_${OS_KEY}_${ARCH}"
           case "$OS_KEY" in
             windows) extensions=(exe); patterns=("$OUT_DIR"/*-setup.exe) ;;
             linux) extensions=(deb rpm AppImage); patterns=("$OUT_DIR"/*.deb "$OUT_DIR"/*.rpm "$OUT_DIR"/*.AppImage) ;;
@@ -504,7 +506,7 @@ jobs:
           TARGET: ${{ matrix.target }}
           OS_KEY: ${{ matrix.os_key }}
           ARCH: ${{ matrix.arch }}
-          VERSION: ${{ needs.prepare.outputs.version }}
+          ASSET_VERSION: ${{ needs.prepare.outputs.asset_version }}
         run: |
           set -euo pipefail
           if [ "${{ matrix.platform }}" = windows-11-arm ]; then
@@ -518,7 +520,7 @@ jobs:
           if [ "$OS_KEY" = windows ]; then ext=".exe"; fi
           out="${CARGO_TARGET_DIR:-target}${TARGET:+/$TARGET}/release"
           mkdir -p dist
-          cp "$out/oneforalllauncher$ext" "dist/OneForAllLauncher_${VERSION}_${OS_KEY}_${ARCH}_cli$ext"
+          cp "$out/oneforalllauncher$ext" "dist/OneForAllLauncher_${ASSET_VERSION}_${OS_KEY}_${ARCH}_cli$ext"
 
       - name: Upload CLI artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -537,7 +539,7 @@ jobs:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
       options: --privileged
     env:
-      VERSION: ${{ needs.prepare.outputs.version }}
+      ASSET_VERSION: ${{ needs.prepare.outputs.asset_version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -548,7 +550,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cp "flatpak-input/OneForAllLauncher_${VERSION}_linux_x86_64.deb" distribution/flatpak/oneforall-launcher.deb
+          cp "flatpak-input/OneForAllLauncher_${ASSET_VERSION}_linux_x86_64.deb" distribution/flatpak/oneforall-launcher.deb
       - name: Initialize a writable Flatpak installation
         shell: bash
         run: |
@@ -563,7 +565,7 @@ jobs:
             "$FLATPAK_SYSTEM_DIR" "$FLATPAK_SYSTEM_CACHE_DIR" >> "$GITHUB_ENV"
       - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
         with:
-          bundle: OneForAllLauncher_${{ env.VERSION }}_linux_x86_64.flatpak
+          bundle: OneForAllLauncher_${{ env.ASSET_VERSION }}_linux_x86_64.flatpak
           manifest-path: distribution/flatpak/com.oneforall.OneForAllLauncher.yml
           branch: stable
           artifact-name: release-flatpak-x86_64
@@ -591,13 +593,14 @@ jobs:
           CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY }}
           CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD }}
           VERSION: ${{ needs.prepare.outputs.version }}
+          ASSET_VERSION: ${{ needs.prepare.outputs.asset_version }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           set -euo pipefail
           test -n "$CARGO_PACKAGER_SIGN_PRIVATE_KEY"
           test -n "$CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD"
           for suffix in windows_x86_64.exe windows_aarch64.exe linux_x86_64.AppImage darwin_aarch64.app.tar.gz darwin_x86_64.app.tar.gz; do
-            cargo packager signer sign "dist/OneForAllLauncher_${VERSION}_${suffix}"
+            cargo packager signer sign "dist/OneForAllLauncher_${ASSET_VERSION}_${suffix}"
           done
           python3 distribution/release_notes.py "$VERSION" > notes.md
           python3 distribution/updater_manifest.py dist "$VERSION" "$GITHUB_REPOSITORY" "$TAG" --notes notes.md
@@ -605,15 +608,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prepare.outputs.version }}
+          ASSET_VERSION: ${{ needs.prepare.outputs.asset_version }}
           TAG: ${{ needs.prepare.outputs.tag }}
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
           set -euo pipefail
           for suffix in windows_x86_64.exe windows_aarch64.exe linux_x86_64.deb linux_x86_64.rpm linux_x86_64.AppImage linux_x86_64.flatpak darwin_aarch64.dmg darwin_aarch64.app.tar.gz darwin_x86_64.dmg darwin_x86_64.app.tar.gz; do
-            test -s "dist/OneForAllLauncher_${VERSION}_${suffix}"
+            test -s "dist/OneForAllLauncher_${ASSET_VERSION}_${suffix}"
           done
           for cli in linux_x86_64_cli darwin_aarch64_cli darwin_x86_64_cli windows_x86_64_cli.exe windows_aarch64_cli.exe; do
-            test -s "dist/OneForAllLauncher_${VERSION}_$cli"
+            test -s "dist/OneForAllLauncher_${ASSET_VERSION}_$cli"
           done
           (cd dist && sha256sum * > SHA256SUMS.txt)
           python3 distribution/release_notes.py "$VERSION" > notes.md

@@ -16,9 +16,10 @@ TARGETS = {
 
 
 def manifest(directory, version, repository, tag, notes):
+    asset_version = version.replace("+", "_")
     platforms = {}
     for target, (suffix, package_format) in TARGETS.items():
-        filename = f"OneForAllLauncher_{version}_{suffix}"
+        filename = f"OneForAllLauncher_{asset_version}_{suffix}"
         artifact = directory / filename
         if not artifact.is_file() or artifact.stat().st_size == 0:
             raise ValueError(f"Missing update package: {filename}")

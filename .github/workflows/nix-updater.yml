@@ -35,7 +35,8 @@ jobs:
             exit 0
           fi
 
-          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/oneforall-${latest}/OneForAllLauncher_${latest}_linux_x86_64.AppImage"
+          asset_version="${latest//+/_}"
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/oneforall-${latest}/OneForAllLauncher_${asset_version}_linux_x86_64.AppImage"
           curl -fsSL -o /tmp/oneforall.AppImage "$url"
           hash="sha256-$(openssl dgst -sha256 -binary /tmp/oneforall.AppImage | base64 -w0)"
 
