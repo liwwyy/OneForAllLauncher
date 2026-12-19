@@ -1,4 +1,4 @@
-## OneForAllLauncher 2.16.0+oneforall.1 — account and Helper Agent update
+## OneForAllLauncher 2.16.0+1 — account and Helper Agent update
 
 - Add Minecraft Token accounts from a token or file, with an account preview, optional saved credentials, and an experimental per-account authentication proxy.
 - Fix the avatar crop for higher-resolution Minecraft skins.
