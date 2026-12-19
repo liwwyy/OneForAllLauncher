@@ -666,7 +666,7 @@ async fn start(
     )?;
 
     let mut agent_launch = None;
-    if account.is_oneforall() {
+    if account.is_oneforall() && !local_play {
         let agent = super::oneforall::prepare(
             &version.id,
             cluster.mc_loader,

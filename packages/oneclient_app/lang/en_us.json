@@ -2923,6 +2923,8 @@
   "fork.account.minecraft_token.hint": "Use a token from your own Minecraft Java account. Remember the account to keep it after restarting.",
   "fork.account.minecraft_token.checking": "Checking token…",
   "fork.account.minecraft_token.invalid": "Enter a Minecraft Java access token or a valid session ID.",
+  "fork.account.minecraft_token.expired": "This token has expired. Enter a fresh token or verify a refresh token.",
+  "fork.account.minecraft_token.retry": "Retry account lookup",
   "fork.account.minecraft_token.rejected": "Minecraft Services rejected this token. Try a fresh token.",
   "fork.account.minecraft_token.no_profile": "This token has no Minecraft Java profile.",
   "fork.account.minecraft_token.mismatch": "This token belongs to a different Minecraft profile.",

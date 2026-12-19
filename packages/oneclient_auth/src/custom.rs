@@ -63,6 +63,8 @@ pub enum CustomAuthError {
         "Custom authentication server rejected the request (HTTP {0}). Check your credentials or sign in again."
     )]
     Rejected(u16),
+    #[error("OneForAll rejected the saved session token.")]
+    InvalidSession,
     #[error("Custom authentication server returned an invalid response: {0}")]
     InvalidResponse(String),
 }
@@ -187,6 +189,7 @@ async fn post(
     url: Url,
     body: serde_json::Value,
     proxy: Option<&oneclient_net::AccountProxy>,
+    oneforall_refresh: bool,
 ) -> Result<TokenResponse, CustomAuthError> {
     oneclient_net::install_crypto_provider();
     // Never follow a credential-bearing POST to an unreviewed redirect target.
@@ -202,7 +205,23 @@ async fn post(
     };
     let response = client.post(url).json(&body).send().await?;
     if !response.status().is_success() {
-        return Err(CustomAuthError::Rejected(response.status().as_u16()));
+        let status = response.status().as_u16();
+        if oneforall_refresh && matches!(status, 401 | 403) {
+            // Drasl explicitly identifies invalid sessions in its Yggdrasil reply.
+            // A denial from a gateway should leave the saved session intact.
+            let mut response = response;
+            let mut body = Vec::new();
+            while let Some(chunk) = response.chunk().await? {
+                if body.len() + chunk.len() > 4096 {
+                    return Err(CustomAuthError::Rejected(status));
+                }
+                body.extend_from_slice(&chunk);
+            }
+            if is_invalid_oneforall_session(&body) {
+                return Err(CustomAuthError::InvalidSession);
+            }
+        }
+        return Err(CustomAuthError::Rejected(status));
     }
     let data: TokenResponse = response.json().await?;
     if data.access_token.is_empty() {
@@ -213,6 +232,13 @@ async fn post(
     Ok(data)
 }
 
+fn is_invalid_oneforall_session(body: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(body).is_ok_and(|error| {
+        error["error"].as_str() == Some("ForbiddenOperationException")
+            && error["errorMessage"].as_str() == Some("Invalid token")
+    })
+}
+
 pub async fn login(
     server: CustomServer,
     username: &str,
@@ -220,7 +246,7 @@ pub async fn login(
 ) -> Result<CustomLoginResponse, CustomAuthError> {
     let data = post(server.endpoint(&server.login_path)?, serde_json::json!({
         "username": username, "password": password, "agent": { "name": "Minecraft", "version": 1 }
-    }), None).await?;
+    }), None, false).await?;
     response_to_login(server, data)
 }
 
@@ -300,6 +326,7 @@ pub async fn refresh(account: &MinecraftAccount) -> Result<MinecraftAccount, Cus
             "selectedProfile": { "id": account.game_id().simple().to_string(), "name": account.username }
         }),
         account.proxy.as_ref(),
+        account.is_oneforall(),
     )
     .await?;
     let profile = data
@@ -473,6 +500,18 @@ pub async fn poll_oneforall_device(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn distinguishes_drasl_token_rejection_from_an_unspecific_denial() {
+        assert!(is_invalid_oneforall_session(
+            br#"{"error":"ForbiddenOperationException","errorMessage":"Invalid token"}"#
+        ));
+        assert!(!is_invalid_oneforall_session(
+            br#"{"error":"ForbiddenOperationException","errorMessage":"Access denied"}"#
+        ));
+        assert!(!is_invalid_oneforall_session(b"<html>Forbidden</html>"));
+    }
+
     use serde_json::json;
     const ID: &str = "6d7d9f2e8a9c4f809a12b99d8cc92c35";
 

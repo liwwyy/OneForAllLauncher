@@ -1,6 +1,7 @@
 use bytes::Bytes;
 use freya::prelude::*;
 use oneclient_auth::{AuthError, MinecraftTokenInput, TokenPreview};
+use oneclient_net::AccountProxy;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -39,6 +40,15 @@ impl From<TokenPreview> for Preview {
     }
 }
 
+// Kept in memory for this popup only. Never log or persist this key.
+#[derive(PartialEq, Eq)]
+struct PreviewRequest {
+    token: String,
+    uuid: Option<Uuid>,
+    proxy: Option<AccountProxy>,
+    expired: bool,
+}
+
 #[derive(Clone, Copy)]
 pub struct MinecraftTokenLogin {
     mode: State<Option<LoginMode>>,
@@ -55,9 +65,11 @@ pub struct MinecraftTokenLogin {
     preview: State<Option<Preview>>,
     pending: State<bool>,
     checking: State<bool>,
+    preview_failed: State<bool>,
     error: State<Option<String>>,
     cancel: State<CancellationToken>,
     preview_cancel: State<CancellationToken>,
+    preview_request: State<Option<PreviewRequest>>,
 }
 
 pub fn use_minecraft_token_login() -> MinecraftTokenLogin {
@@ -76,9 +88,11 @@ pub fn use_minecraft_token_login() -> MinecraftTokenLogin {
         preview: use_state(|| None),
         pending: use_state(|| false),
         checking: use_state(|| false),
+        preview_failed: use_state(|| false),
         error: use_state(|| None),
         cancel: use_state(CancellationToken::new),
         preview_cancel: use_state(CancellationToken::new),
+        preview_request: use_state(|| None),
     };
     use_drop(move || {
         login.cancel.peek().cancel();
@@ -131,6 +145,7 @@ impl MinecraftTokenLogin {
     fn close(&mut self) {
         self.cancel.peek().cancel();
         self.preview_cancel.peek().cancel();
+        self.preview_request.set(None);
         self.mode.set(None);
         self.input.set(String::new());
         self.refresh.set(String::new());
@@ -146,6 +161,7 @@ impl MinecraftTokenLogin {
         self.proxy.set(None);
         self.pending.set(false);
         self.checking.set(false);
+        self.preview_failed.set(false);
         self.error.set(None);
     }
 
@@ -190,18 +206,51 @@ impl MinecraftTokenLogin {
         if *self.pending.peek() {
             return;
         }
-        self.preview_cancel.peek().cancel();
-        let cancel = CancellationToken::new();
-        self.preview_cancel.set(cancel.clone());
-        self.preview.set(None);
-        self.checking.set(false);
-        self.error.set(None);
-        let (Ok(input), Ok(proxy)) = (input, proxy) else {
-            return;
+        let request = match (input, proxy) {
+            (Ok(input), Ok(proxy)) if !input.access_token.is_empty() => Ok(PreviewRequest {
+                token: input.access_token,
+                uuid: input.uuid,
+                proxy,
+                expired: input.expires_at.is_some_and(|expiry| expiry <= chrono::Utc::now()),
+            }),
+            (Ok(_), Ok(_)) => Err(None),
+            (Err(_), _) if self.input.peek().trim().is_empty() => Err(None),
+            (Err(error), _) => Err(Some(token_error(&error))),
+            (_, Err(error)) => Err(Some(error.into())),
         };
-        if input.access_token.len() < 20 {
+        if let Ok(request) = &request
+            && self.preview_request.peek().as_ref() == Some(request)
+        {
             return;
         }
+
+        self.preview_cancel.peek().cancel();
+        self.preview_request.set(None);
+        self.preview.set(None);
+        self.checking.set(false);
+        self.preview_failed.set(false);
+        self.error.set(None);
+        let request = match request {
+            Ok(request) => request,
+            Err(error) => {
+                self.error.set(error);
+                return;
+            }
+        };
+        let expired = request.expired;
+        let input = MinecraftTokenInput {
+            access_token: request.token.clone(),
+            uuid: request.uuid,
+            ..Default::default()
+        };
+        let proxy = request.proxy.clone();
+        self.preview_request.set(Some(request));
+        if expired {
+            self.error.set(Some(t("fork.account.minecraft_token.expired").into()));
+            return;
+        }
+        let cancel = CancellationToken::new();
+        self.preview_cancel.set(cancel.clone());
         self.checking.set(true);
         let mut login = *self;
         spawn(async move {
@@ -212,7 +261,12 @@ impl MinecraftTokenLogin {
                     result = async {
                         tokio::time::sleep(std::time::Duration::from_millis(400)).await;
                         let state = crate::launcher::state().map_err(|_| AuthError::MinecraftTokenUnavailable)?;
-                        state.auth.preview_minecraft_token(&input, proxy.as_ref()).await
+                        tokio::time::timeout(
+                            std::time::Duration::from_secs(35),
+                            state.auth.preview_minecraft_token(&input, proxy.as_ref()),
+                        )
+                        .await
+                        .map_err(|_| AuthError::MinecraftTokenUnavailable)?
                     } => result,
                 }
             }).await;
@@ -222,7 +276,10 @@ impl MinecraftTokenLogin {
             login.checking.set(false);
             match result {
                 Ok(profile) => login.preview.set(Some(profile.into())),
-                Err(error) => login.error.set(Some(token_error(&error))),
+                Err(error) => {
+                    login.preview_failed.set(true);
+                    login.error.set(Some(token_error(&error)));
+                }
             }
         });
     }
@@ -405,6 +462,11 @@ impl MinecraftTokenLogin {
         let mut pick = *self;
         let mut drop = *self;
         let mut verify_refresh = *self;
+        let mut retry = *self;
+        let can_retry = !pending
+            && !checking
+            && valid
+            && *self.preview_failed.read();
         let preview = self.preview.read().clone();
         let error = self.error.read().clone();
         Some(OverlayPopup::new().a11y_label(title).on_close(move |_| close.close())
@@ -442,7 +504,14 @@ impl MinecraftTokenLogin {
                             .child(TextInput::new(self.expiry).enabled(!pending).placeholder(t("fork.account.minecraft_token.expiry")))
                             .maybe_child(can_refresh.then(|| Button::new().secondary().text(t("fork.account.minecraft_token.verify_refresh")).on_press(move |_| verify_refresh.check_refresh())))))
                         .child(checkbox_labeled(self.remember, t("fork.account.minecraft_token.remember")))
-                        .maybe_child(error.map(|message| label().text(message).color(colors::danger())))
+                        .maybe_child(error.map(|message| rect().vertical().spacing(6.)
+                            .child(label().text(message).color(colors::danger()))
+                            .maybe_child(can_retry.then(|| Button::new().secondary()
+                                .text(t("fork.account.minecraft_token.retry"))
+                                .on_press(move |_| {
+                                    retry.preview_request.set(None);
+                                    retry.schedule_preview();
+                                })))))
                         .child(rect().horizontal().spacing(8.)
                             .child(Button::new().secondary().text(t("oneclient.common.cancel")).on_press(move |_| cancel.close()))
                             .child(Button::new().primary().text(if pending { t("fork.account.minecraft_token.checking") } else { title }).enabled(enabled).on_press(move |_| submit.submit(mode))))))).into_element())

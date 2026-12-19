@@ -90,6 +90,7 @@ impl Component for Avatar {
         let (dx, dy) = *nudge.read();
 
         rect()
+            .maybe(self.preview_skin.is_some(), |el| el.center())
             .width(Size::px(self.size))
             .height(Size::px(self.size))
             .corner_radius(radius)
@@ -101,13 +102,17 @@ impl Component for Avatar {
                 nudge.set_if_modified((snap(e.area.min_x()), snap(e.area.min_y())));
             })
             .maybe_child(head.map(|holder| {
-                image(holder)
-                    .position(Position::new_absolute().left(inset + dx).top(inset + dy))
+                let head = image(holder)
                     .width(Size::px(face))
                     .height(Size::px(face))
                     .aspect_ratio(AspectRatio::None)
                     .sampling_mode(SamplingMode::Nearest)
-                    .corner_radius(radius)
+                    .corner_radius(radius);
+                if self.preview_skin.is_some() {
+                    head
+                } else {
+                    head.position(Position::new_absolute().left(inset + dx).top(inset + dy))
+                }
             }))
     }
 }

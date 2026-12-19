@@ -726,11 +726,13 @@ impl AuthService {
             return Ok(result);
         }
         Self::check_saved_session(&existing)?;
+        // A OneForAll refresh rotates the token still held by any running game.
+        // Keep a current session for ordinary launches.
         if existing.is_offline()
             || (!force
                 && !existing.needs_sign_in()
                 && !existing.is_expired()
-                && !existing.is_custom())
+                && (!existing.is_custom() || existing.is_oneforall()))
         {
             return Ok(existing);
         }
@@ -745,7 +747,7 @@ impl AuthService {
             || (!force
                 && !existing.needs_sign_in()
                 && !existing.is_expired()
-                && !existing.is_custom())
+                && (!existing.is_custom() || existing.is_oneforall()))
         {
             return Ok(existing);
         }
@@ -793,7 +795,7 @@ impl AuthService {
                     username: existing.username,
                 })
             }
-            Err(AuthError::Custom(crate::custom::CustomAuthError::Rejected(401 | 403)))
+            Err(AuthError::Custom(crate::custom::CustomAuthError::InvalidSession))
                 if existing.is_oneforall() =>
             {
                 self.store.lock().await.mark_signed_out(id).await?;
@@ -884,9 +886,22 @@ impl AuthService {
             // A signed-out account still plays under its saved name and uuid
             // with an empty token like an offline account singleplayer works
             // and the UI keeps asking for a sign-in
-            Err(AuthError::SessionExpired { username }) => {
+            Err(
+                AuthError::SessionExpired { username }
+                | AuthError::OneForAllSessionExpired { username },
+            ) => {
                 tracing::info!(%username, "launching signed-out account without a token");
-                self.account_snapshot(id).await?
+                let mut profile = self.account_snapshot(id).await?;
+                profile.access_token.clear();
+                profile
+            }
+            Err(error @ AuthError::Custom(crate::custom::CustomAuthError::Rejected(401 | 403))) => {
+                let mut profile = self.account_snapshot(id).await?;
+                if !profile.is_oneforall() {
+                    return Err(error);
+                }
+                profile.access_token.clear();
+                profile
             }
             Err(err) => return Err(err),
         };
@@ -1094,6 +1109,28 @@ mod tests {
         assert_eq!(account.id, id);
         assert!(account.needs_sign_in());
         assert!(account.access_token.is_empty());
+    }
+
+    #[tokio::test]
+    async fn oneforall_launch_preserves_identity_with_or_without_a_current_session() {
+        let (service, id) = signed_out_service();
+        let mut profile = service.account_snapshot(id).await.unwrap();
+        profile.kind = crate::data::AccountKind::OneForAll;
+        profile.profile_id = Some(Uuid::new_v4());
+        profile.expires = chrono::Utc::now() + chrono::Duration::hours(1);
+
+        for signed_out in [false, true] {
+            profile.signed_out = signed_out;
+            profile.access_token = if signed_out { "" } else { "fixture-token" }.into();
+            service.store.lock().await.users.insert(id, profile.clone());
+
+            // The fixture has no server details. A network refresh would fail.
+            let launch = service.account_for_launch(id).await.unwrap();
+            assert_eq!(launch.game_id(), profile.game_id());
+            assert_eq!(launch.username, profile.username);
+            assert_eq!(launch.access_token, profile.access_token);
+            assert_eq!(launch.needs_sign_in(), signed_out);
+        }
     }
 
     #[tokio::test]

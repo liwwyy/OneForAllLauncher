@@ -359,7 +359,8 @@ impl Component for AccountRow {
         let is_online = self.kind != AccountKind::Offline;
         let is_microsoft = self.kind == AccountKind::Microsoft;
         let is_minecraft_token = self.kind == AccountKind::MinecraftToken;
-        let signed_out = (is_microsoft || is_minecraft_token) && self.signed_out;
+        let is_oneforall = self.kind == AccountKind::OneForAll;
+        let signed_out = (is_microsoft || is_minecraft_token || is_oneforall) && self.signed_out;
         let mut minecraft_token = self.minecraft_token;
         let mut proxy_editor = self.proxy_editor;
         let proxy = self.proxy.clone();
@@ -419,7 +420,7 @@ impl Component for AccountRow {
                 1.
             })
             .a11y_role(AccessibilityRole::Button)
-            .maybe(!is_default && !signed_out, |el| {
+            .maybe(!is_default && (!signed_out || is_oneforall), |el| {
                 el.cursor(CursorIcon::Pointer)
                     .on_press(move |_| set_default.mutate(SetDefaultAccountKeys { id: Some(id) }))
             })
@@ -533,7 +534,7 @@ impl Component for AccountRow {
                             .color(colors::fg_secondary()),
                     ),
             )
-            .maybe_child(is_online.then(|| {
+            .maybe_child(is_minecraft_token.then(|| {
                 Button::new()
                     .ghost()
                     .icon()
@@ -542,7 +543,7 @@ impl Component for AccountRow {
                         event.stop_propagation();
                         proxy_editor.open(id, proxy.as_ref());
                     })
-                    .child(Icon::new(IconType::Globe02).size(18.))
+                    .child(Icon::new(IconType::Globe02).size(18.).color(colors::fg_secondary()))
             }))
             .child(
                 Button::new()
