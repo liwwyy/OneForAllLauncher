@@ -137,6 +137,7 @@ pub enum IconType {
     FolderDownload,
     Github,
     Globe01,
+    Globe02,
     HelpCircle,
     IconLogo,
     InfoCircle,

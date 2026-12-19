@@ -63,6 +63,7 @@ pub(super) async fn run(
                             AccountKind::Elyby => "ely.by",
                             AccountKind::Custom => "custom",
                             AccountKind::OneForAll => "oneforall",
+                            AccountKind::MinecraftToken => "minecraft token",
                         }
                         .to_owned(),
                         dim(account.id),

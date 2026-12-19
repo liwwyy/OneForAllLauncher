@@ -1,0 +1,113 @@
+name: OneForAll Linux beta
+
+on:
+  push:
+    branches: [ci/linux-beta]
+  workflow_dispatch:
+
+concurrency:
+  group: oneforall-linux-beta-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/ci/linux-beta'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Check out the Helper Agent beta source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: OneForAllLauncher/oneforall-helper-agent
+          ref: 9ce08d7d6982cb161fb59c80220fed9e75576da6
+          path: helper-agent
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Build and test Helper Agent from source
+        shell: bash
+        run: |
+          set -euo pipefail
+          # This is the already verified, public game-client artifact. No server
+          # credentials or signing keys are present in this beta workflow.
+          previous="$RUNNER_TEMP/previous-agent.jar"
+          curl -fsSL https://github.com/OneForAllLauncher/oneforall-helper-agent/releases/download/v0.3.0/oneforall-eos-agent-0.3.0.jar -o "$previous"
+          printf '%s  %s\n' 61d75eb8f890ffbb2437eee4e3058f6e68438414a987ee1a48fa375dc1379a3e "$previous" | sha256sum --check
+          python3 - "$previous" "$RUNNER_TEMP/public-client.properties" <<'PY'
+          import os, sys, zipfile
+          from pathlib import Path
+          with zipfile.ZipFile(sys.argv[1]) as jar:
+              path = Path(sys.argv[2])
+              path.write_bytes(jar.read("oneforall-eos-public-client.properties"))
+              os.chmod(path, 0o600)
+          PY
+          cd helper-agent
+          python3 scripts/prepare-release-check.py
+          ./gradlew --no-daemon agentTest -PcompatibilityInputs=build/release-check
+          ./gradlew --no-daemon agentTest -PappearancePolyPlus=build/release-check/26.4/polyplus.jar -PminecraftClient=build/release-check/26.4/client.jar
+          ./gradlew --no-daemon shadowJar -PreleaseClient "-PpublicClientProperties=$RUNNER_TEMP/public-client.properties"
+          rm -f "$RUNNER_TEMP/public-client.properties" "$previous"
+          version=$(cat ../packages/oneclient_core/assets/oneforall-eos-agent-version.txt)
+          agent="$PWD/build/libs/oneforall-eos-agent-$version.jar"
+          cmp compatibility.json ../packages/oneclient_core/assets/oneforall-compatibility.json
+          test -s "$agent"
+          echo "ONEFORALL_BUNDLED_EOS_JAR=$agent" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: ./.github/actions/setup-rust
+        with:
+          restore-cache: true
+          save-cache: false
+          cache-namespace: release-cache
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config clang python3 libfontconfig-dev libfreetype-dev libgl1-mesa-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libdbus-1-dev
+      - name: Build Linux executable with upstream release optimizations
+        run: cargo build --release --locked -p oneclient_app --bin oneforall_app
+      - name: Verify the source-built agent is embedded
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import mmap, os
+          from pathlib import Path
+          jar = Path(os.environ["ONEFORALL_BUNDLED_EOS_JAR"]).read_bytes()
+          binary = Path("target/release/oneforall_app")
+          with binary.open("rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
+              if data.find(jar) < 0:
+                  raise SystemExit("Helper Agent is missing from the executable")
+          PY
+          mkdir -p dist
+          cp target/release/oneforall_app dist/
+          cp "$ONEFORALL_BUNDLED_EOS_JAR" dist/
+          git -C helper-agent rev-parse HEAD > dist/helper-agent-source.txt
+          (cd dist && sha256sum oneforall_app *.jar > SHA256SUMS.txt)
+      - uses: actions/attest@59d89421af93a897026c735860bf21b6eb4f7b26 # v4.1.0
+        with:
+          subject-path: |
+            dist/oneforall_app
+            dist/*.jar
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: OneForAllLauncher-linux-beta
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14

@@ -667,21 +667,55 @@ async fn start(
 
     let mut agent_launch = None;
     if account.is_oneforall() {
-        let (arguments, selected_agent) = super::oneforall::prepare(
+        let agent = super::oneforall::prepare(
             &version.id,
             cluster.mc_loader,
             loader_version_id,
             java.major,
+            Path::new(&java.absolute_path),
             &client_jar,
             &classpaths,
             &jvm_args,
             local_play,
         )
-        .await?;
-        jvm_args.retain(|argument| !argument.starts_with("-Dpolyplus.apiUrl="));
-        jvm_args.splice(..0, arguments);
-        agent_launch = Some(selected_agent);
-        jvm_args.push(format!("-Doneforall.accountId={}", account.id));
+        .await;
+        match agent {
+            Ok((arguments, selected_agent)) => {
+                jvm_args.retain(|argument| !argument.starts_with("-Dpolyplus.apiUrl="));
+                jvm_args.splice(..0, arguments);
+                agent_launch = Some(selected_agent);
+                jvm_args.push(format!("-Doneforall.accountId={}", account.id));
+            }
+            Err(GameError::OneForAllLaunch(message))
+                if message == super::oneforall::UNVERIFIED_REALMS =>
+            {
+                // No Drasl credential enters a game whose guard cannot be verified.
+                local_play = true;
+                mc_args = arguments::minecraft_arguments(
+                    arg_map.get(&ArgumentType::Game).map(Vec::as_slice),
+                    version_info.minecraft_arguments.as_deref(),
+                    "0",
+                    &account.username,
+                    account.game_id(),
+                    &version.id,
+                    &version_info.asset_index.id,
+                    &cwd,
+                    &assets,
+                    version.type_,
+                    profile.resolution.unwrap_or_default(),
+                    &java.os_arch,
+                )?;
+                arguments::append_profile_game_arguments(
+                    &mut mc_args,
+                    profile.force_fullscreen,
+                    profile.game_args.as_deref(),
+                );
+                tracing::warn!(
+                    "OneForAll Realms guard is unavailable; launching without an authenticated session"
+                );
+            }
+            Err(error) => return Err(error.into()),
+        }
     }
 
     if let Some(appearance) = local_skin {
@@ -814,7 +848,7 @@ async fn start(
     } else if let Some(token) = oneclient_polyplus::api::launch_token(account).await {
         command
             .env("POLYPLUS_TOKEN", token)
-            .env("POLYPLUS_TOKEN_PROFILE", account.id.to_string());
+            .env("POLYPLUS_TOKEN_PROFILE", account.game_id().to_string());
     }
 
     command
@@ -852,7 +886,7 @@ async fn start(
         cluster.mc_version,
         java.major,
         shell_quote(&cwd.to_string_lossy()),
-        command_line(command.as_std()),
+        command_line(command.as_std(), &account.access_token),
     );
 
     let log_path = oneclient_cluster::logs::cluster_output_log(&cluster)?;
@@ -909,7 +943,9 @@ async fn start(
 
     stage(LaunchStage::Running);
     state.games.set_pid(cluster_id, pid);
-    if let Err(err) = crate::clusters::set_last_account(state, cluster_id, account.id).await {
+    if !account.is_minecraft_token()
+        && let Err(err) = crate::clusters::set_last_account(state, cluster_id, account.id).await
+    {
         tracing::warn!(cluster_id, error = %err, "could not remember the account played with");
     }
     state.discord.set_presence(Presence::Playing {
@@ -1483,7 +1519,7 @@ fn is_secret_key(key: &str) -> bool {
     .any(|needle| key.contains(needle))
 }
 
-fn command_line(command: &std::process::Command) -> String {
+fn command_line(command: &std::process::Command, access_token: &str) -> String {
     let mut out = String::new();
     for (key, value) in command.get_envs() {
         let (key, Some(value)) = (key.to_string_lossy(), value) else {
@@ -1512,6 +1548,10 @@ fn command_line(command: &std::process::Command) -> String {
     }
 
     // A flag and its token are separate arguments, so only the joined line can be censored
+    // Legacy launch metadata can pass the credential as a positional argument.
+    if !access_token.is_empty() {
+        out = out.replace(access_token, "[censored]");
+    }
     oneclient_cluster::logs::censor(&out).into_owned()
 }
 
@@ -1734,9 +1774,9 @@ mod tests {
         command
             .env("GITHUB_TOKEN", "OPAQUE1")
             .args(["--accessToken", "OPAQUE2", "--session=OPAQUE3"])
-            .args(["--width", "854"]);
+            .args(["--width", "854", "OPAQUE4"]);
 
-        let line = command_line(&command);
+        let line = command_line(&command, "OPAQUE4");
 
         assert!(!line.contains("OPAQUE"), "{line}");
         assert!(line.contains("854"), "{line}");

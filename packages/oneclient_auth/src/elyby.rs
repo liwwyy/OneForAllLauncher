@@ -270,6 +270,7 @@ async fn account(
         expires,
         kind: AccountKind::Elyby,
         signed_out: false,
+        proxy: None,
         elyby_client_id: Some(client_id.to_owned()),
         custom: None,
     })
@@ -520,6 +521,7 @@ mod tests {
             expires: Utc::now(),
             kind: AccountKind::Elyby,
             signed_out: false,
+            proxy: None,
             elyby_client_id: Some("oneforalllauncher".into()),
             custom: None,
         };

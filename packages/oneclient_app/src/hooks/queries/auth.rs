@@ -138,6 +138,7 @@ pub async fn invalidate_auth_queries(account_id: Option<Uuid>) {
     }
     if let Some(id) = account_id {
         QueriesStorage::<AccountQuery>::invalidate_matching(AccountKeys { id }).await;
+        QueriesStorage::<super::skin::MinecraftTokenSkinQuery>::invalidate_matching(id).await;
     }
 }
 
@@ -168,12 +169,12 @@ pub struct BeginMicrosoftLoginMutation;
 impl MutationCapability for BeginMicrosoftLoginMutation {
     type Ok = MicrosoftLoginSession;
     type Err = LauncherError;
-    type Keys = ();
+    type Keys = Option<Uuid>;
 
-    async fn run(&self, _keys: &Self::Keys) -> Result<Self::Ok, Self::Err> {
+    async fn run(&self, keys: &Self::Keys) -> Result<Self::Ok, Self::Err> {
         Ok(crate::launcher::state()?
             .auth
-            .begin_microsoft_login(login_page_copy())
+            .begin_microsoft_login_for(login_page_copy(), *keys)
             .await?)
     }
 }

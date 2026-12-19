@@ -346,6 +346,15 @@ fn pkce_challenge(verifier: &str) -> String {
     BASE64_URL_SAFE_NO_PAD.encode(digest)
 }
 
+#[tracing::instrument(level = "debug", skip_all)]
+pub(crate) async fn refresh_imported_account(
+    client: &Client,
+    refresh_token: &str,
+) -> Result<MinecraftAccount, MinecraftAuthError> {
+    let msa = refresh_msa_token(client, refresh_token).await?;
+    account_from_msa_token(client, msa, |_, _, _| {}).await
+}
+
 #[tracing::instrument(level = "debug", skip_all, fields(username = %creds.username))]
 pub async fn refresh_microsoft_account(
     client: &Client,
@@ -427,7 +436,7 @@ async fn poll_device_token(
             let raw: MsaTokenResponse = serde_json::from_str(&text).map_err(|source| {
                 MinecraftAuthError::DeserializeError {
                     step: MinecraftAuthStep::DeviceCodePoll,
-                    raw: text,
+                    raw: "[redacted]".into(),
                     source,
                     status_code: status,
                 }
@@ -457,7 +466,7 @@ async fn poll_device_token(
 
         return Err(MinecraftAuthError::DeserializeError {
             step: MinecraftAuthStep::DeviceCodePoll,
-            raw: text,
+            raw: "[redacted]".into(),
             source: DeError::custom("unexpected device code poll response"),
             status_code: status,
         });
@@ -502,7 +511,7 @@ async fn refresh_msa_token(
         && let Ok(err) = serde_json::from_str::<OAuthErrorResponse>(&text)
         && is_revoked_refresh_error(&err.error)
     {
-        tracing::warn!(error = %err.error, description = ?err.error_description, "Microsoft rejected the refresh token");
+        tracing::warn!(error = %err.error, "Microsoft rejected the refresh token");
         return Err(MinecraftAuthError::RefreshTokenRevoked { error: err.error });
     }
 
@@ -571,6 +580,7 @@ async fn account_from_msa_token(
         elyby_client_id: None,
         custom: None,
         signed_out: false,
+        proxy: None,
     })
 }
 
@@ -818,7 +828,7 @@ fn parse_json_text<T: for<'de> Deserialize<'de>>(
     step: MinecraftAuthStep,
 ) -> Result<T, MinecraftAuthError> {
     if !status.is_success() {
-        tracing::error!(sentry = false, ?step, %status, body = %text, "MSA endpoint returned a non-success status");
+        tracing::error!(sentry = false, ?step, %status, "MSA endpoint returned a non-success status");
     }
 
     serde_json::from_str(&text).map_err(|source| {
@@ -830,7 +840,7 @@ fn parse_json_text<T: for<'de> Deserialize<'de>>(
         } else {
             MinecraftAuthError::DeserializeError {
                 step,
-                raw: text,
+                raw: "[redacted]".into(),
                 source,
                 status_code: status,
             }

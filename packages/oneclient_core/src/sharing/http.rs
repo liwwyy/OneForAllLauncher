@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use oneclient_auth::{AccountKind, AuthService, MinecraftAccount};
+use oneclient_auth::{AuthService, MinecraftAccount};
 use oneclient_polyplus::PlusError;
 use oneclient_polyplus::instances::{self, INSTANCES_PATH, Reply};
 use reqwest::Method;
@@ -202,10 +202,10 @@ impl HttpShareStore {
     async fn account(&self) -> Result<MinecraftAccount, SharingError> {
         let account = self
             .auth
-            .default_microsoft_account_for_launch()
+            .default_mojang_account_for_launch()
             .await
             .map_err(|err| SharingError::Unavailable(err.to_string()))?
-            .filter(|account| account.kind == AccountKind::Microsoft && !account.signed_out);
+            .filter(|account| account.uses_mojang_session() && !account.signed_out);
         account.ok_or_else(|| {
             SharingError::Unavailable("sign in with a Microsoft account to share instances".into())
         })
@@ -213,11 +213,11 @@ impl HttpShareStore {
 
     async fn reader(&self) -> Option<MinecraftAccount> {
         self.auth
-            .default_microsoft_account_for_launch()
+            .default_mojang_account_for_launch()
             .await
             .ok()
             .flatten()
-            .filter(|account| account.kind == AccountKind::Microsoft && !account.signed_out)
+            .filter(|account| account.uses_mojang_session() && !account.signed_out)
     }
 
     fn remote(record: RemoteRecord) -> RemoteShare {

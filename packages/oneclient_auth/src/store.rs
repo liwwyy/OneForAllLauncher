@@ -12,6 +12,10 @@ use crate::offline::{offline_account, validate_offline_username_with_override};
 pub struct CredentialsStore {
     pub users: HashMap<Uuid, MinecraftAccount>,
     pub default_user: Option<Uuid>,
+    #[serde(skip)]
+    pub(crate) minecraft_tokens: HashMap<Uuid, MinecraftAccount>,
+    #[serde(skip)]
+    temporary_default: Option<Uuid>,
 }
 
 impl CredentialsStore {
@@ -51,11 +55,103 @@ impl CredentialsStore {
     }
 
     pub fn list_accounts(&self) -> Vec<MinecraftAccount> {
-        self.users.values().cloned().collect()
+        self.users
+            .values()
+            .chain(self.minecraft_tokens.values())
+            .cloned()
+            .collect()
     }
 
     pub fn get_account(&self, id: Uuid) -> Option<&MinecraftAccount> {
-        self.users.get(&id)
+        self.users
+            .get(&id)
+            .or_else(|| self.minecraft_tokens.get(&id))
+    }
+
+    pub(crate) async fn store_minecraft_token(
+        &mut self,
+        mut account: MinecraftAccount,
+        replace: Option<Uuid>,
+        remember: bool,
+    ) -> AuthResult<MinecraftAccount> {
+        let game_id = account.game_id();
+        let existing = if let Some(id) = replace {
+            let existing = self
+                .get_account(id)
+                .filter(|a| a.is_minecraft_token())
+                .ok_or(AuthError::AccountNotFound(id))?;
+            if existing.game_id() != game_id {
+                return Err(AuthError::MinecraftTokenProfileMismatch);
+            }
+            Some(existing.id)
+        } else {
+            self.users
+                .values()
+                .chain(self.minecraft_tokens.values())
+                .find(|a| a.is_minecraft_token() && a.game_id() == game_id)
+                .map(|a| a.id)
+        };
+        if let Some(id) = existing {
+            account.id = id;
+        }
+        let id = account.id;
+        let saved_default = self.default_user;
+        let temporary_default = self.temporary_default;
+        let previous_saved = self.users.remove(&id);
+        let previous_temporary = self.minecraft_tokens.remove(&id);
+        if remember {
+            self.users.insert(id, account.clone());
+            if replace.is_none() || temporary_default == Some(id) || saved_default == Some(id) {
+                self.default_user = Some(id);
+                self.temporary_default = None;
+            }
+        } else {
+            self.minecraft_tokens.insert(id, account.clone());
+            if self.default_user == Some(id) {
+                self.default_user = self.users.keys().copied().next();
+            }
+            if replace.is_none() || temporary_default == Some(id) || saved_default == Some(id) {
+                self.temporary_default = Some(id);
+            }
+        }
+        if (remember || previous_saved.is_some())
+            && let Err(error) = self.save().await
+        {
+            self.users.remove(&id);
+            self.minecraft_tokens.remove(&id);
+            if let Some(old) = previous_saved {
+                self.users.insert(id, old);
+            }
+            if let Some(old) = previous_temporary {
+                self.minecraft_tokens.insert(id, old);
+            }
+            self.default_user = saved_default;
+            self.temporary_default = temporary_default;
+            return Err(error);
+        }
+        Ok(account)
+    }
+
+    pub(crate) fn is_remembered(&self, id: Uuid) -> bool {
+        self.users.contains_key(&id)
+    }
+
+    pub(crate) async fn update_account(&mut self, account: MinecraftAccount) -> AuthResult<()> {
+        let id = account.id;
+        if let Some(entry) = self.minecraft_tokens.get_mut(&id) {
+            *entry = account;
+            return Ok(());
+        }
+        let entry = self
+            .users
+            .get_mut(&id)
+            .ok_or(AuthError::AccountNotFound(id))?;
+        let old = std::mem::replace(entry, account);
+        if let Err(error) = self.save().await {
+            self.users.insert(id, old);
+            return Err(error);
+        }
+        Ok(())
     }
 
     #[tracing::instrument(level = "debug", skip_all, fields(username = %account.username))]
@@ -90,6 +186,7 @@ impl CredentialsStore {
         if let Some(existing) = existing {
             account.id = existing.id;
             account.profile_id = existing.profile_id;
+            account.proxy = existing.proxy.clone();
         } else if account.is_oneforall() || self.users.contains_key(&account.id) {
             // Keep the OneForAll launcher entry distinct from the game profile.
             account.profile_id = Some(game_id);
@@ -224,6 +321,12 @@ impl CredentialsStore {
 
     #[tracing::instrument(level = "debug", skip(self), fields(%id))]
     pub async fn remove_account(&mut self, id: Uuid) -> AuthResult<Option<MinecraftAccount>> {
+        if let Some(removed) = self.minecraft_tokens.remove(&id) {
+            if self.temporary_default == Some(id) {
+                self.temporary_default = None;
+            }
+            return Ok(Some(removed));
+        }
         let removed = self.users.remove(&id);
 
         if self.default_user == Some(id) {
@@ -236,6 +339,10 @@ impl CredentialsStore {
 
     #[tracing::instrument(level = "debug", skip(self), fields(?id))]
     pub async fn set_default_user(&mut self, id: Option<Uuid>) -> AuthResult<()> {
+        if id.is_some_and(|id| self.minecraft_tokens.contains_key(&id)) {
+            self.temporary_default = id;
+            return Ok(());
+        }
         if let Some(id) = id
             && !self.users.contains_key(&id)
         {
@@ -244,11 +351,15 @@ impl CredentialsStore {
 
         self.default_user = id;
         self.save().await?;
+        self.temporary_default = None;
         Ok(())
     }
 
     #[tracing::instrument(level = "debug", skip_all)]
     pub async fn resolve_default_id(&mut self) -> AuthResult<Option<Uuid>> {
+        if let Some(id) = self.temporary_default {
+            return Ok(Some(id));
+        }
         let id = self
             .default_user
             .or_else(|| self.users.keys().copied().next());
@@ -276,11 +387,7 @@ impl CredentialsStore {
         let Some(id) = self.resolve_default_id().await? else {
             return Ok(None);
         };
-        let Some(account) = self.users.get(&id).cloned() else {
-            return Ok(None);
-        };
-
-        Ok(Some(account))
+        Ok(self.get_account(id).cloned())
     }
 }
 
@@ -343,6 +450,57 @@ mod provider_identity_tests {
         assert_eq!(renamed.game_id(), crate::offline_uuid("NewName"));
         assert_ne!(renamed.game_id(), account.game_id());
         assert_eq!(store.default_user, Some(account.id));
+    }
+
+    #[tokio::test]
+    async fn minecraft_tokens_do_not_replace_or_persist_a_saved_account() {
+        let mut store = CredentialsStore::default();
+        let mut microsoft = store.add_offline_account("TestPlayer".into()).unwrap();
+        microsoft.kind = AccountKind::Microsoft;
+        store.users.insert(microsoft.id, microsoft.clone());
+        let token = |value: &str| {
+            let mut session = microsoft.clone();
+            session.id = Uuid::new_v4();
+            session.profile_id = Some(microsoft.game_id());
+            session.kind = AccountKind::MinecraftToken;
+            session.access_token = value.into();
+            session
+        };
+        let session = store
+            .store_minecraft_token(token("fixture-token"), None, false)
+            .await
+            .unwrap();
+        assert_ne!(session.id, microsoft.id);
+        assert_eq!(
+            store.default_account().await.unwrap().unwrap().id,
+            session.id
+        );
+        let replaced = store
+            .store_minecraft_token(token("replacement"), Some(session.id), false)
+            .await
+            .unwrap();
+        assert_eq!(replaced.id, session.id);
+        let mut other = token("different-profile");
+        other.profile_id = Some(Uuid::new_v4());
+        assert!(matches!(
+            store
+                .store_minecraft_token(other, Some(session.id), false)
+                .await,
+            Err(AuthError::MinecraftTokenProfileMismatch)
+        ));
+        let json = serde_json::to_string(&store).unwrap();
+        assert!(!json.contains("replacement"));
+        let mut restarted: CredentialsStore = serde_json::from_str(&json).unwrap();
+        assert_eq!(
+            restarted.default_account().await.unwrap().unwrap().id,
+            microsoft.id
+        );
+        assert!(restarted.get_account(session.id).is_none());
+        store.remove_account(session.id).await.unwrap();
+        assert_eq!(
+            store.default_account().await.unwrap().unwrap().id,
+            microsoft.id
+        );
     }
 
     #[test]

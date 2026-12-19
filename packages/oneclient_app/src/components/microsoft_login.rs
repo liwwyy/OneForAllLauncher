@@ -31,9 +31,13 @@ pub struct MicrosoftLogin {
 
 impl MicrosoftLogin {
     pub fn start(&self) {
+        self.start_for(None);
+    }
+
+    pub fn start_for(&self, account: Option<uuid::Uuid>) {
         let mut cancelled = self.cancelled;
         cancelled.set(false);
-        self.begin.mutate(());
+        self.begin.mutate(account);
     }
 
     fn cancel(&self) {

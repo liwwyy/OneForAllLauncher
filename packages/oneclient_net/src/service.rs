@@ -105,6 +105,19 @@ impl RequestClient {
         self.config.store(Arc::new(config));
     }
 
+    pub fn for_account(&self, proxy: Option<&crate::AccountProxy>) -> Result<Self, &'static str> {
+        let Some(proxy) = proxy else {
+            return Ok(self.clone());
+        };
+        let client = proxy.client()?;
+        Ok(Self {
+            http1: client.clone(),
+            client,
+            semaphore: self.semaphore.clone(),
+            config: self.config.clone(),
+        })
+    }
+
     pub fn new(config: NetConfig) -> Result<Self, RequestError> {
         crate::install_crypto_provider();
         let builder = || {

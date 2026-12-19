@@ -264,10 +264,23 @@ pub(crate) fn client() -> Result<&'static reqwest::Client, PlusError> {
         .map_err(|err| PlusError::Client(err.clone()))
 }
 
+fn account_client(account: &MinecraftAccount) -> Result<reqwest::Client, PlusError> {
+    if account.proxy.is_some() {
+        Ok(account.auth_client()?)
+    } else {
+        Ok(client()?.clone())
+    }
+}
+
 pub(crate) async fn token_for(
     account: &MinecraftAccount,
     stale: Option<&str>,
 ) -> Result<String, PlusError> {
+    if !account.uses_mojang_session() || account.needs_sign_in() || account.access_token.is_empty()
+    {
+        return Err(PlusError::OfflineAccount);
+    }
+    let auth_client = account_client(account)?;
     let key = (base_url(), account.id);
     let mut tokens = TOKENS.lock().await;
     let cached = tokens
@@ -284,21 +297,21 @@ pub(crate) async fn token_for(
         .filter(|(_, issued)| issued.elapsed() < TOKEN_EXPIRY)
         .map(|(token, _)| token);
     let token = match renewable {
-        Some(token) => match refresh(client()?, &token).await {
+        Some(token) => match refresh(&auth_client, &token).await {
             Ok(token) => token,
             Err(err) if err.status().is_some_and(|status| (400..500).contains(&status)) => {
-                login(client()?, account).await?
+                login(&auth_client, account).await?
             }
             Err(err) => return Err(err),
         },
-        None => login(client()?, account).await?,
+        None => login(&auth_client, account).await?,
     };
     tokens.insert(key, (token.clone(), Instant::now()));
     Ok(token)
 }
 
 pub async fn launch_token(account: &MinecraftAccount) -> Option<String> {
-    if plus_blocked() || !account.is_microsoft() {
+    if plus_blocked() || !account.uses_mojang_session() {
         return None;
     }
 
@@ -337,14 +350,14 @@ pub(crate) async fn send_to(
     if plus_blocked() {
         return Err(PlusError::ConsentRequired);
     }
-    if !account.is_microsoft() {
+    if !account.uses_mojang_session() {
         return Err(PlusError::OfflineAccount);
     }
 
     let mut stale: Option<String> = None;
     loop {
         let token = token_for(account, stale.as_deref()).await?;
-        let mut request = client()?
+        let mut request = account_client(account)?
             .request(method.clone(), url)
             .timeout(REQUEST_TIMEOUT)
             .bearer_auth(&token)

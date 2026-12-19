@@ -7,6 +7,8 @@ mod data;
 mod diagnostics;
 mod elyby;
 mod error;
+mod minecraft_token;
+pub use minecraft_token::{MinecraftTokenInput, TokenPreview};
 mod msa;
 mod offline;
 mod online_username;

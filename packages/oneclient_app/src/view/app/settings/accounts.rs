@@ -7,8 +7,10 @@ use uuid::Uuid;
 use super::{section_header, settings_page};
 use crate::Route;
 use crate::components::{
-    Avatar, Button, CustomLogin, ElybyLogin, Icon, IconType, MicrosoftLogin, OfflineLogin, OverlayPopup, PlayerModel, TextInput, use_custom_login, use_elyby_login,
-    use_microsoft_login, use_offline_login,
+    AccountProxyEditor, Avatar, Button, CustomLogin, ElybyLogin, Icon, IconType, MicrosoftLogin,
+    MinecraftTokenLogin, OfflineLogin, OverlayPopup, PlayerModel, TextInput,
+    use_account_proxy_editor, use_custom_login, use_elyby_login, use_microsoft_login,
+    use_minecraft_token_login, use_offline_login,
 };
 use crate::hooks::{
     RefreshAccountKeys, RemoveAccountKeys, SetDefaultAccountKeys, try_accounts,
@@ -37,6 +39,8 @@ impl Component for SettingsAccounts {
         let msa = use_microsoft_login();
         let elyby = use_elyby_login();
         let custom = use_custom_login();
+        let minecraft_token = use_minecraft_token_login();
+        let proxy_editor = use_account_proxy_editor();
         let oneforall = use_custom_login();
         let set_default = use_set_default_account();
         let remove = use_remove_account();
@@ -63,6 +67,9 @@ impl Component for SettingsAccounts {
                     remove,
                     refresh,
                     sign_in: msa.clone(),
+                    minecraft_token,
+                    proxy_editor,
+                    proxy: account.proxy.clone(),
                     editing,
                 }
                 .into_element()
@@ -73,7 +80,15 @@ impl Component for SettingsAccounts {
         }
 
         settings_page()
-            .child(hero(default_account, msa.clone(), elyby.clone(), custom.clone(), oneforall.clone(), offline.clone()))
+            .child(hero(
+                default_account,
+                msa.clone(),
+                elyby.clone(),
+                custom.clone(),
+                oneforall.clone(),
+                offline.clone(),
+                &minecraft_token,
+            ))
             .child(section_header(t(
                 "oneclient.settings.accounts.section.your_accounts",
             )))
@@ -82,6 +97,8 @@ impl Component for SettingsAccounts {
             .maybe_child(msa.popup())
             .maybe_child(elyby.popup())
             .maybe_child(custom.popup())
+            .maybe_child(minecraft_token.popup())
+            .maybe_child(proxy_editor.popup())
             .maybe_child(editing.read().clone().map(|(id, kind, name)| {
                 RenameAccount { id, kind, name, editing }
             }))
@@ -97,6 +114,7 @@ fn hero(
     custom: CustomLogin,
     oneforall: CustomLogin,
     offline: OfflineLogin,
+    minecraft_token: &MinecraftTokenLogin,
 ) -> impl IntoElement {
     let microsoft_pending = msa.pending;
     let elyby_pending = elyby.pending;
@@ -212,7 +230,8 @@ fn hero(
                                         .on_press(on_add_custom)
                                         .child(Icon::new(IconType::CodeSnippet02).size(16.))
                                         .text(t("fork.account.custom.add")),
-                                ),
+                                )
+                                .child(minecraft_token.add_button(16.)),
                         )
                         .map(error, |el, msg| {
                             el.child(hint_line(IconType::AlertTriangle, msg, colors::danger()))
@@ -299,6 +318,9 @@ struct AccountRow {
     remove: crate::hooks::UseRemoveAccount,
     refresh: crate::hooks::UseRefreshAccount,
     sign_in: MicrosoftLogin,
+    minecraft_token: MinecraftTokenLogin,
+    proxy_editor: AccountProxyEditor,
+    proxy: Option<oneclient_net::AccountProxy>,
     editing: State<Option<(Uuid, AccountKind, String)>>,
 }
 
@@ -307,6 +329,7 @@ impl PartialEq for AccountRow {
         self.id == other.id
             && self.username == other.username
             && self.kind == other.kind
+            && self.proxy == other.proxy
             && self.skin_key == other.skin_key
             && self.expires == other.expires
             && self.signed_out == other.signed_out
@@ -323,7 +346,10 @@ impl Component for AccountRow {
     fn render(&self) -> impl IntoElement {
         let id = self.id;
         let mut editing = self.editing;
-        let editable = matches!(self.kind, AccountKind::Offline | AccountKind::OneForAll);
+        let editable = matches!(
+            self.kind,
+            AccountKind::Offline | AccountKind::OneForAll | AccountKind::MinecraftToken
+        );
         let edit_account = (id, self.kind, self.username.clone());
         let is_default = self.is_default;
         let set_default = self.set_default;
@@ -332,7 +358,11 @@ impl Component for AccountRow {
 
         let is_online = self.kind != AccountKind::Offline;
         let is_microsoft = self.kind == AccountKind::Microsoft;
-        let signed_out = is_microsoft && self.signed_out;
+        let is_minecraft_token = self.kind == AccountKind::MinecraftToken;
+        let signed_out = (is_microsoft || is_minecraft_token) && self.signed_out;
+        let mut minecraft_token = self.minecraft_token;
+        let mut proxy_editor = self.proxy_editor;
+        let proxy = self.proxy.clone();
         // A signed-out entry has no token left to call expired
         let expired = is_online && !signed_out && self.expires <= Utc::now();
         let identity_opacity = if signed_out { SIGNED_OUT_OPACITY } else { 1. };
@@ -426,7 +456,7 @@ impl Component for AccountRow {
                     // The kind rides with the id a third badge and a full uuid do not both fit
                     .child(
                         label()
-                            .text(if signed_out {
+                            .text(if signed_out && !is_minecraft_token {
                                 t("oneclient.settings.accounts.session_expired").to_string()
                             } else {
                                 format!("{} · {id}", kind_label(self.kind))
@@ -436,7 +466,7 @@ impl Component for AccountRow {
                             .color(colors::fg_secondary()),
                     ),
             )
-            .maybe_child(signed_out.then(|| {
+            .maybe_child((is_microsoft && signed_out).then(|| {
                 let pending = sign_in.pending;
                 Button::new()
                     .secondary()
@@ -444,7 +474,7 @@ impl Component for AccountRow {
                     .tooltip(t("oneclient.settings.accounts.sign_in_again"))
                     .on_press(move |e: Event<PressEventData>| {
                         e.stop_propagation();
-                        sign_in.start();
+                        sign_in.start_for(Some(id));
                     })
                     .child(Icon::new(IconType::Globe01).size(16.))
                     .text(if pending {
@@ -454,7 +484,7 @@ impl Component for AccountRow {
                     })
                     .into_element()
             }))
-            .maybe_child((is_online && !signed_out).then(|| {
+            .maybe_child((is_online && !signed_out && !is_minecraft_token).then(|| {
                 Button::new()
                     .ghost()
                     .icon()
@@ -487,11 +517,15 @@ impl Component for AccountRow {
                 Button::new()
                     .ghost()
                     .icon()
-                    .enabled(editable && !self.signed_out)
+                    .enabled(editable && (!self.signed_out || is_minecraft_token))
                     .tooltip(t("oneclient.common.edit"))
                     .on_press(move |event: Event<PressEventData>| {
                         event.stop_propagation();
-                        editing.set(Some(edit_account.clone()));
+                        if is_minecraft_token {
+                            minecraft_token.replace(id);
+                        } else {
+                            editing.set(Some(edit_account.clone()));
+                        }
                     })
                     .child(
                         Icon::new(IconType::Pencil01)
@@ -499,6 +533,17 @@ impl Component for AccountRow {
                             .color(colors::fg_secondary()),
                     ),
             )
+            .maybe_child(is_online.then(|| {
+                Button::new()
+                    .ghost()
+                    .icon()
+                    .tooltip(t("fork.account.proxy.title"))
+                    .on_press(move |event: Event<PressEventData>| {
+                        event.stop_propagation();
+                        proxy_editor.open(id, proxy.as_ref());
+                    })
+                    .child(Icon::new(IconType::Globe02).size(18.))
+            }))
             .child(
                 Button::new()
                     .ghost()
@@ -604,6 +649,7 @@ pub(crate) fn kind_label(kind: AccountKind) -> &'static str {
         AccountKind::Offline => t("fork.accounts.provider.offline"),
         AccountKind::OneForAll => "OneForAll",
         AccountKind::Custom => t("fork.accounts.provider.custom"),
+        AccountKind::MinecraftToken => t("fork.accounts.provider.minecraft_token"),
     }
 }
 

@@ -97,5 +97,6 @@ pub fn offline_account(username: String) -> MinecraftAccount {
         elyby_client_id: None,
         custom: None,
         signed_out: false,
+        proxy: None,
     }
 }

@@ -120,6 +120,9 @@ impl Component for AccountHeader {
             (Some(account), false) if account.is_microsoft() => {
                 t("oneclient.components.control_center.microsoft_account")
             }
+            (Some(account), false) if account.is_minecraft_token() => {
+                t("fork.accounts.provider.minecraft_token")
+            }
             (Some(account), false) if account.is_elyby() => t("fork.accounts.kind.elyby"),
             (Some(account), false) if account.is_oneforall() => t("fork.accounts.kind.oneforall"),
             (Some(account), false) if account.is_custom() => t("fork.accounts.kind.custom"),

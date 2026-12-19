@@ -10,7 +10,7 @@ use std::sync::{Arc, OnceLock};
 
 use async_tempfile::TempDir;
 use chrono::Utc;
-use oneclient_auth::{AccountKind, AuthService};
+use oneclient_auth::AuthService;
 use oneclient_cluster::ClusterUpdate;
 use oneclient_common::domain::ContentType;
 use oneclient_common::patch::Patch;
@@ -157,7 +157,7 @@ pub async fn current_account(state: &LauncherState) -> Result<SyncAccount, SyncE
         .default_account()
         .await
         .map_err(|err| SyncError::Unavailable(err.to_string()))?
-        .filter(|account| account.kind == AccountKind::Microsoft && !account.signed_out)
+        .filter(|account| account.uses_mojang_session() && !account.signed_out)
         .ok_or(SyncError::NotSignedIn)?;
     Ok(SyncAccount {
         id: account.id,

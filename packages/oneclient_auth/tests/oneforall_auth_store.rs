@@ -105,5 +105,25 @@ async fn mixed_accounts_share_auth_file_and_leave_beta_file_untouched() {
     );
     assert_eq!(std::fs::read(&beta_path).unwrap(), beta_bytes);
 
+    let mut token = offline_account("TokenFixture".into());
+    token.kind = AccountKind::MinecraftToken;
+    token.access_token = "fixture-only-access-token".into();
+    token.profile_id = Some(token.game_id());
+    token.id = Uuid::new_v4();
+    token.proxy = Some(
+        oneclient_net::AccountProxy::new(
+            oneclient_net::ProxyProtocol::Socks5,
+            "fixture:secret@127.0.0.1:1080",
+        )
+        .unwrap(),
+    );
+    let token = store.commit_account(token).await.unwrap();
+    store.set_default_user(Some(token.id)).await.unwrap();
+    let restored = CredentialsStore::load().await.unwrap();
+    let saved_token = restored.get_account(token.id).unwrap();
+    assert!(saved_token.uses_mojang_session());
+    assert_eq!(saved_token.game_id(), token.game_id());
+    assert_eq!(saved_token.proxy, token.proxy);
+    assert_eq!(restored.default_user, Some(token.id));
     std::fs::remove_dir_all(dir).unwrap();
 }

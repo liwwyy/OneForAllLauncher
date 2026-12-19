@@ -15,7 +15,7 @@ pub const DEFAULT_PLUS_API: &str = "https://oneforall.tailbdaf19.ts.net";
 const LEGACY_AUTH_URL: &str = "https://polycracked.taile52cd.ts.net:8443/authlib-injector";
 const LEGACY_PLUS_API: &str = "https://polycracked.taile52cd.ts.net";
 const REALMS_MAX_BYTES: usize = 1024 * 1024;
-const UNVERIFIED_REALMS: &str = "OneForAll cannot verify protection for this Minecraft version. Select another account to launch this instance.";
+pub(super) const UNVERIFIED_REALMS: &str = "OneForAll cannot verify protection for this Minecraft version. Select another account to launch this instance.";
 const GUARD_UNAVAILABLE: &str = "OneForAll could not prepare its bundled account guard. Reinstall the launcher beta or select another account.";
 
 const BUNDLED_AGENT: &[u8] = include_bytes!(env!("ONEFORALL_BUNDLED_EOS_PATH"));
@@ -221,8 +221,9 @@ impl LastAgentLaunch {
 pub(super) async fn prepare(
     game: &str,
     loader: GameLoader,
-    loader_version: Option<&str>,
+    _loader_version: Option<&str>,
     java_major: u32,
+    java_executable: &Path,
     client_jar: &Path,
     classpath: &str,
     jvm_args: &[String],
@@ -233,30 +234,32 @@ pub(super) async fn prepare(
         GameLoader::Ornithe => "ornithe",
         _ => return Err(GameError::OneForAllLaunch(UNVERIFIED_REALMS)),
     };
-    let guard =
-        guard_profile(game, loader_name).ok_or(GameError::OneForAllLaunch(UNVERIFIED_REALMS))?;
-    if loader == GameLoader::Vanilla && guard.realms_runtime_sha256.is_some() {
-        return Err(GameError::OneForAllLaunch(UNVERIFIED_REALMS));
-    }
-    if java_major < guard.minimum_java {
-        return Err(GameError::OneForAllLaunch(
-            "This Minecraft version requires a newer Java runtime for OneForAll. Update the instance Java setting or select another account.",
-        ));
-    }
-    let library;
-    let realms_jar = if let Some(relative) = &guard.realms_library {
-        library = paths::libraries_dir()
-            .map_err(|_| GameError::OneForAllLaunch(UNVERIFIED_REALMS))?
-            .join(relative);
-        if !std::env::split_paths(classpath).any(|path| path == library) {
+    // Obfuscated clients retain the tested mapping profiles. Named modern clients
+    // are checked by the selected signed agent without a Minecraft version allowlist.
+    let named = java_major >= 25 && loader_name == "fabric" && has_named_realms(client_jar).await;
+    if !named {
+        let guard = guard_profile(game, loader_name)
+            .ok_or(GameError::OneForAllLaunch(UNVERIFIED_REALMS))?;
+        if (loader == GameLoader::Vanilla && guard.realms_runtime_sha256.is_some())
+            || java_major < guard.minimum_java
+        {
             return Err(GameError::OneForAllLaunch(UNVERIFIED_REALMS));
         }
-        library.as_path()
-    } else {
-        client_jar
-    };
-    if !verified_realms(realms_jar, &guard).await {
-        return Err(GameError::OneForAllLaunch(UNVERIFIED_REALMS));
+        let library;
+        let realms_jar = if let Some(relative) = &guard.realms_library {
+            library = paths::libraries_dir()
+                .map_err(|_| GameError::OneForAllLaunch(UNVERIFIED_REALMS))?
+                .join(relative);
+            if !std::env::split_paths(classpath).any(|path| path == library) {
+                return Err(GameError::OneForAllLaunch(UNVERIFIED_REALMS));
+            }
+            library.as_path()
+        } else {
+            client_jar
+        };
+        if !verified_realms(realms_jar, &guard).await {
+            return Err(GameError::OneForAllLaunch(UNVERIFIED_REALMS));
+        }
     }
     let settings = Settings::load()
         .await
@@ -284,23 +287,22 @@ pub(super) async fn prepare(
         && settings.uses_official_eos()
         && matches!(loader, GameLoader::Fabric | GameLoader::Ornithe);
     let override_path = settings.agent_override.trim();
-    let (path, version, source) = if use_eos && !override_path.is_empty() {
+    let (mut path, mut version, mut source) = if use_eos && !override_path.is_empty() {
         let (path, version) = oneforall_release::verified_override(
-            Path::new(override_path), game, loader_name, java_major,
+            Path::new(override_path), game, loader_name, java_major, named,
         ).await.ok_or(GameError::OneForAllLaunch(
             "The Helper agent override could not be verified. Choose a compatible signed JAR with its release manifest and signature, or clear the override in OneForAll settings.",
         ))?;
         (path, version.to_string(), AgentSource::Override)
-    } else if use_eos
-        && loader_version.is_some()
-        && let Some((path, version)) = oneforall_release::find_agent(
-            game,
-            loader_name,
-            java_major,
-            bundled_agent_version(),
-            settings.update_eos_agent,
-        )
-        .await
+    } else if let Some((path, version)) = oneforall_release::find_agent(
+        game,
+        loader_name,
+        java_major,
+        named,
+        bundled_agent_version(),
+        settings.update_eos_agent,
+    )
+    .await
     {
         (path, version.to_string(), AgentSource::Downloaded)
     } else {
@@ -310,6 +312,18 @@ pub(super) async fn prepare(
             AgentSource::Bundled,
         )
     };
+    if named && !probe_realms(java_executable, &path, client_jar).await {
+        if matches!(source, AgentSource::Downloaded) {
+            path = install_bundled_agent().await?;
+            version = bundled_agent_version().to_owned();
+            source = AgentSource::Bundled;
+        } else {
+            return Err(GameError::OneForAllLaunch(UNVERIFIED_REALMS));
+        }
+        if !probe_realms(java_executable, &path, client_jar).await {
+            return Err(GameError::OneForAllLaunch(UNVERIFIED_REALMS));
+        }
+    }
     let path = path
         .to_str()
         .filter(|path| !path.contains('='))
@@ -353,6 +367,42 @@ async fn install_bundled_agent() -> Result<PathBuf, GameError> {
             .map_err(|_| GameError::OneForAllLaunch(GUARD_UNAVAILABLE))?;
     }
     Ok(path)
+}
+
+async fn has_named_realms(client_jar: &Path) -> bool {
+    let Ok(file) = tokio::fs::File::open(client_jar).await else {
+        return false;
+    };
+    let Ok(zip) = ZipFileReader::new(tokio::io::BufReader::new(file).compat()).await else {
+        return false;
+    };
+    zip.file()
+        .entries()
+        .iter()
+        .filter(|entry| {
+            entry.filename().as_bytes() == b"com/mojang/realmsclient/client/RealmsClient.class"
+        })
+        .count()
+        == 1
+}
+
+async fn probe_realms(java: &Path, agent: &Path, client: &Path) -> bool {
+    let mut command = tokio::process::Command::new(java);
+    command
+        .args(["-cp"])
+        .arg(agent)
+        .arg("org.oneforall.eos.GuardProbe")
+        .arg(client)
+        .env_remove("JAVA_TOOL_OPTIONS")
+        .env_remove("JDK_JAVA_OPTIONS")
+        .env_remove("_JAVA_OPTIONS")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true);
+    tokio::time::timeout(std::time::Duration::from_secs(10), command.status())
+        .await
+        .is_ok_and(|result| result.is_ok_and(|status| status.success()))
 }
 
 async fn verified_realms(client_jar: &Path, guard: &GuardProfile) -> bool {

@@ -31,6 +31,8 @@ struct Manifest {
     sha256: String,
     sha512: String,
     realms_guard: bool,
+    #[serde(default)]
+    dynamic_realms_guard: bool,
     plus_origin: String,
     eos_deployment_id: String,
     compatibility: Vec<SupportedRuntime>,
@@ -48,6 +50,7 @@ struct Target<'a> {
     minecraft: &'a str,
     loader: &'a str,
     java: u32,
+    named: bool,
 }
 
 fn deserialize_version<'de, D: serde::Deserializer<'de>>(
@@ -89,7 +92,11 @@ impl SignedRelease {
 
 impl Manifest {
     fn supports(&self, target: &Target<'_>) -> bool {
-        self.compatibility.iter().any(|runtime| {
+        (self.dynamic_realms_guard
+            && target.named
+            && target.loader == "fabric"
+            && target.java >= 25)
+            || self.compatibility.iter().any(|runtime| {
             runtime.minecraft == target.minecraft
                 && runtime.loader == target.loader
                 && target.java >= runtime.minimum_java
@@ -141,6 +148,7 @@ pub(super) async fn find_agent(
     game: &str,
     loader: &str,
     java: u32,
+    named: bool,
     bundled_version: &str,
     updates: bool,
 ) -> Option<(PathBuf, Version)> {
@@ -149,10 +157,15 @@ pub(super) async fn find_agent(
         minecraft: game,
         loader,
         java,
+        named,
     };
     let key = PublicKey::from_base64(SIGNING_KEY.trim()).ok()?;
     let dir = paths::config_dir().ok()?.join("oneforall-eos-agent-cache");
-    let index = dir.join(format!("release-{game}.json"));
+    let index = dir.join(if named {
+        "release-dynamic.json".to_owned()
+    } else {
+        format!("release-{game}.json")
+    });
     // Never make a second launch wait for another's artifact download.
     let update = UPDATE.try_lock().ok();
     let cached: Option<Manifest> = async {
@@ -197,6 +210,7 @@ pub(super) async fn verified_override(
     game: &str,
     loader: &str,
     java: u32,
+    named: bool,
 ) -> Option<(PathBuf, Version)> {
     if !path.is_absolute() {
         return None;
@@ -204,7 +218,15 @@ pub(super) async fn verified_override(
     let dir = paths::config_dir().ok()?.join("oneforall-eos-agent-cache");
     let key = PublicKey::from_base64(SIGNING_KEY.trim()).ok()?;
     let cached = async {
-        let index = read_file(&dir.join(format!("release-{game}.json")), MAX_INDEX).await?;
+        let index = read_file(
+            &dir.join(if named {
+                "release-dynamic.json".to_owned()
+            } else {
+                format!("release-{game}.json")
+            }),
+            MAX_INDEX,
+        )
+        .await?;
         serde_json::from_slice::<SignedRelease>(&index)
             .ok()?
             .verify(&key)
@@ -230,6 +252,7 @@ pub(super) async fn verified_override(
         minecraft: game,
         loader,
         java,
+        named,
     };
     let manifest = adjacent
         .into_iter()
@@ -263,6 +286,11 @@ pub(super) async fn check_for_updates(bundled: &str) -> Result<Option<Version>, 
         return Ok(None);
     };
     let manifest = signed.verify(&key).ok_or(ERROR)?;
+    if manifest.dynamic_realms_guard {
+        polyio::write_json_atomic_private(&dir.join("release-dynamic.json"), &signed)
+            .await
+            .map_err(|_| ERROR)?;
+    }
     for runtime in &manifest.compatibility {
         if !runtime
             .minecraft
@@ -454,6 +482,7 @@ mod tests {
             minecraft: "1.21.1",
             loader: "fabric",
             java: 21,
+            named: false,
         };
         assert!(manifest.supports(&target));
         assert!(!manifest.supports(&Target {
@@ -470,6 +499,29 @@ mod tests {
     }
 
     #[test]
+    fn dynamic_agent_accepts_new_named_clients_with_verified_capability() {
+        let manifest: Manifest = serde_json::from_value(serde_json::json!({
+            "schemaVersion": 4, "version": "0.4.0", "file": "oneforall-eos-agent-0.4.0.jar",
+            "size": 1, "sha256": "", "sha512": "", "realmsGuard": true,
+            "dynamicRealmsGuard": true, "plusOrigin": super::super::oneforall::DEFAULT_PLUS_API,
+            "eosDeploymentId": "00000000000000000000000000000000", "compatibility": []
+        }))
+        .unwrap();
+        let target = Target {
+            minecraft: "99.9.1",
+            loader: "fabric",
+            java: 25,
+            named: true,
+        };
+        assert!(manifest.supports(&target));
+        assert!(!manifest.supports(&Target {
+            named: false,
+            ..target
+        }));
+        assert!(!manifest.supports(&Target { java: 21, ..target }));
+    }
+
+    #[test]
     fn verifies_signed_stable_release_for_production() {
         let key = PublicKey::from_base64(SIGNING_KEY.trim()).expect("release public key");
         let mut signed = SignedRelease {
@@ -482,6 +534,7 @@ mod tests {
             minecraft: "26.4",
             loader: "fabric",
             java: 25,
+            named: false,
         };
         assert!(manifest.supports(&target));
         assert!(!manifest.supports(&Target {

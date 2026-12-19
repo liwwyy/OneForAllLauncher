@@ -2657,6 +2657,9 @@ async fn launch(actions: &Actions, cluster_id: ClusterId, extra_jvm_arg: Option<
     let account = match state.auth.account_for_launch(chosen.id).await {
         Ok(account) => account,
         Err(err) => {
+            if chosen.is_minecraft_token() {
+                super::invalidate_auth_queries(Some(chosen.id)).await;
+            }
             events.game_failed(cluster_id, format!("{err:#}"));
             return;
         }

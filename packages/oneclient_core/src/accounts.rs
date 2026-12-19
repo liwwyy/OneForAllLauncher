@@ -6,6 +6,14 @@ use uuid::Uuid;
 const SIGN_OUT_LEAVE_LIMIT: Duration = Duration::from_secs(10);
 
 pub async fn leave_party_before_sign_out(auth: &AuthService, id: Uuid) {
+    if auth
+        .get_account(id)
+        .await
+        .is_some_and(|account| account.is_minecraft_token())
+    {
+        return;
+    }
+
     let left = tokio::time::timeout(SIGN_OUT_LEAVE_LIMIT, async {
         let account = auth
             .account_for_launch(id)

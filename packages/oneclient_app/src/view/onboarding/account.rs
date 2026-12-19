@@ -1,9 +1,8 @@
 use freya::prelude::*;
-use oneclient_auth::MinecraftAccount;
 
 use crate::components::{
     Avatar, Button, Icon, IconType, use_custom_login, use_elyby_login, use_microsoft_login,
-    use_offline_login,
+    use_minecraft_token_login, use_offline_login,
 };
 use crate::hooks::{try_default_account, use_current_account};
 use crate::i18n::t;
@@ -24,6 +23,7 @@ impl Component for OnboardingAccount {
         let offline = use_offline_login();
         let elyby = use_elyby_login();
         let custom = use_custom_login();
+        let minecraft_token = use_minecraft_token_login();
 
         let account = try_default_account(&account_query);
         let has_account = account.is_some();
@@ -36,18 +36,62 @@ impl Component for OnboardingAccount {
                 t("oneclient.onboarding.account.title"),
                 t("fork.onboarding.account.subtitle"),
             ))
-            .maybe_child(account.as_ref().map(|account| account_preview(account).into_element()))
-            .child(sign_in_card(msa.pending, msa.error.clone(), { let msa = msa.clone(); move |_| msa.start() }))
-            .child(oneforall.labeled_oneforall_button(22., t("fork.account.oneforall.add")).large().width(Size::fill()))
-            .child(Button::new().secondary().large().width(Size::fill())
-                .on_press({ let offline = offline.clone(); move |_| offline.open() })
-                .child(Icon::new(IconType::Offline).size(22.)).text(t("fork.account.offline.add_long")))
-            .child(Button::new().secondary().large().width(Size::fill()).enabled(!elyby.pending)
-                .on_press({ let elyby = elyby.clone(); move |_| elyby.start() })
-                .child(Icon::new(IconType::Elyby).size(22.)).text(t("fork.account.elyby.add_long")))
-            .child(Button::new().secondary().large().width(Size::fill())
-                .on_press({ let custom = custom.clone(); move |_| custom.open() })
-                .child(Icon::new(IconType::CodeSnippet02).size(22.)).text(t("fork.account.custom.add_long")))
+            .maybe_child(account.as_ref().map(|account| {
+                crate::components::account_preview(
+                    account.username.clone(),
+                    account.game_id(),
+                    Avatar::new(account.skin_profile_key()),
+                )
+                .into_element()
+            }))
+            .child(sign_in_card(msa.pending, msa.error.clone(), {
+                let msa = msa.clone();
+                move |_| msa.start()
+            }))
+            .child(
+                oneforall
+                    .labeled_oneforall_button(22., t("fork.account.oneforall.add"))
+                    .large()
+                    .width(Size::fill()),
+            )
+            .child(
+                Button::new()
+                    .secondary()
+                    .large()
+                    .width(Size::fill())
+                    .on_press({
+                        let offline = offline.clone();
+                        move |_| offline.open()
+                    })
+                    .child(Icon::new(IconType::Offline).size(22.))
+                    .text(t("fork.account.offline.add_long")),
+            )
+            .child(
+                Button::new()
+                    .secondary()
+                    .large()
+                    .width(Size::fill())
+                    .enabled(!elyby.pending)
+                    .on_press({
+                        let elyby = elyby.clone();
+                        move |_| elyby.start()
+                    })
+                    .child(Icon::new(IconType::Elyby).size(22.))
+                    .text(t("fork.account.elyby.add_long")),
+            )
+            .child(
+                Button::new()
+                    .secondary()
+                    .large()
+                    .width(Size::fill())
+                    .on_press({
+                        let custom = custom.clone();
+                        move |_| custom.open()
+                    })
+                    .child(Icon::new(IconType::CodeSnippet02).size(22.))
+                    .text(t("fork.account.custom.add_long")),
+            )
+            .child(minecraft_token.add_button(22.).large().width(Size::fill()))
             .maybe_child(elyby.error.clone().map(|error| label().text(error).font_size(12.).color(colors::danger()).into_element()))
             .into_element();
 
@@ -70,44 +114,8 @@ impl Component for OnboardingAccount {
             .maybe_child(offline.popup())
             .maybe_child(elyby.popup())
             .maybe_child(custom.popup())
+            .maybe_child(minecraft_token.popup())
     }
-}
-
-fn account_preview(account: &MinecraftAccount) -> impl IntoElement {
-    rect()
-        .horizontal()
-        .width(Size::fill())
-        .spacing(24.)
-        .child(
-            rect()
-                .horizontal()
-                .spacing(12.)
-                .cross_align(Alignment::Center)
-                .child(
-                    Avatar::new(account.skin_profile_key())
-                        .width(Size::px(48.))
-                        .height(Size::px(48.)),
-                )
-                .child(
-                    rect()
-                        .vertical()
-                        .spacing(4.)
-                        .child(
-                            label()
-                                .text(account.username.clone())
-                                .font_size(text_size(16.))
-                                .font_weight(FontWeight::SEMI_BOLD)
-                                .color(colors::fg_primary()),
-                        )
-                        .child(
-                            label()
-                                .text(account.game_id().to_string())
-                                .font_size(text_size(12.))
-                                .color(colors::fg_secondary()),
-                        ),
-                ),
-        )
-        .into_element()
 }
 
 fn sign_in_card(

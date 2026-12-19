@@ -172,6 +172,16 @@ async fn run_session(
     let session_url = base_url();
     let token = api::token_for(account, None).await?;
 
+    let proxied = if let Some(proxy) = &account.proxy {
+        Some(
+            proxy
+                .client()
+                .map_err(|error| PlusError::Client(error.to_owned()))?,
+        )
+    } else {
+        None
+    };
+    let socket = proxied.as_ref().unwrap_or(socket);
     let mut websocket = socket
         .get(format!("{session_url}/websocket"))
         .bearer_auth(&token)
@@ -398,7 +408,7 @@ pub(crate) async fn current_account(
         return Ok(None);
     }
 
-    let Some(account) = auth.default_microsoft_account_for_launch().await? else {
+    let Some(account) = auth.default_mojang_account_for_launch().await? else {
         return Ok(None);
     };
 
@@ -414,7 +424,7 @@ fn next_delay(outcome: &Outcome, delay: Duration) -> Duration {
 
 pub(crate) fn usable(account: &MinecraftAccount, allowed: bool) -> bool {
     allowed
-        && account.is_microsoft()
+        && account.uses_mojang_session()
         && !account.needs_sign_in()
         && !account.access_token.is_empty()
 }
@@ -562,6 +572,7 @@ mod tests {
             expires: chrono::Utc::now(),
             kind,
             signed_out,
+            proxy: None,
         }
     }
 

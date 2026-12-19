@@ -29,6 +29,8 @@ struct PendingLogin {
     /// before any flow got that far
     browser: Option<PendingBrowserLogin>,
     cancel: CancellationToken,
+    account: Option<Uuid>,
+    proxy: Option<oneclient_net::AccountProxy>,
 }
 
 pub struct AuthService {
@@ -40,6 +42,7 @@ pub struct AuthService {
     /// on every use so concurrent renewals would sign the account out
     refresh_guards: StdMutex<HashMap<Uuid, Arc<Mutex<()>>>>,
     renewal_failures: StdMutex<HashMap<Uuid, RenewalFailure>>,
+    token_validated: StdMutex<HashMap<Uuid, std::time::Instant>>,
     net: RequestClient,
     events: EventBus,
 }
@@ -101,6 +104,7 @@ impl AuthService {
             pending_elyby: Mutex::new(HashMap::new()),
             refresh_guards: StdMutex::new(HashMap::new()),
             renewal_failures: StdMutex::new(HashMap::new()),
+            token_validated: StdMutex::new(HashMap::new()),
             net,
             events,
         }
@@ -111,8 +115,25 @@ impl AuthService {
         &self,
         page_copy: LoginPageCopy,
     ) -> AuthResult<MicrosoftLoginSession> {
+        self.begin_microsoft_login_for(page_copy, None).await
+    }
+
+    pub async fn begin_microsoft_login_for(
+        &self,
+        page_copy: LoginPageCopy,
+        account: Option<Uuid>,
+    ) -> AuthResult<MicrosoftLoginSession> {
+        let proxy = if let Some(id) = account {
+            self.account_snapshot(id).await?.proxy
+        } else {
+            None
+        };
+        let proxied = proxy
+            .as_ref()
+            .map(|p| p.client().map_err(AuthError::AccountProxy))
+            .transpose()?;
+        let client = proxied.as_ref().unwrap_or_else(|| self.net.http());
         tracing::info!("beginning Microsoft login");
-        let client = self.net.http();
 
         let (browser, pending) = msa::begin_browser_login(page_copy).await?;
         let device = msa::begin_device_login(client).await?;
@@ -126,6 +147,8 @@ impl AuthService {
             PendingLogin {
                 browser: Some(pending),
                 cancel: CancellationToken::new(),
+                account,
+                proxy,
             },
         );
 
@@ -168,13 +191,22 @@ impl AuthService {
         tracing::info!("finishing Microsoft login");
 
         let (pending, cancel) = self.claim_pending_login(&session.browser.state).await?;
+        let (account_id, proxy) = self
+            .pending_logins
+            .lock()
+            .await
+            .get(&session.browser.state)
+            .map(|login| (login.account, login.proxy.clone()))
+            .ok_or(AuthError::LoginCancelled)?;
+        let proxied = proxy
+            .as_ref()
+            .map(|p| p.client().map_err(AuthError::AccountProxy))
+            .transpose()?;
+        let client = proxied.as_ref().unwrap_or_else(|| self.net.http());
 
         let events = self.events.clone();
-        let flow = msa::finish_dual_login(
-            self.net.http(),
-            pending,
-            &session.device,
-            |label, current, total| {
+        let flow =
+            msa::finish_dual_login(client, pending, &session.device, |label, current, total| {
                 events.progress(MICROSOFT_LOGIN_PROGRESS, label, current, total);
             },
         );
@@ -216,6 +248,11 @@ impl AuthService {
         }
 
         let account = result?;
+        if let Some(id) = account_id
+            && self.account_snapshot(id).await?.game_id() != account.game_id()
+        {
+            return Err(AuthError::MinecraftTokenProfileMismatch);
+        }
         tracing::info!(username = %account.username, "Microsoft login succeeded");
         self.store.lock().await.commit_account(account).await
     }
@@ -382,6 +419,163 @@ impl AuthService {
         store.commit_account(account).await
     }
 
+    pub async fn preview_minecraft_token(
+        &self,
+        input: &crate::MinecraftTokenInput,
+        proxy: Option<&oneclient_net::AccountProxy>,
+    ) -> AuthResult<crate::TokenPreview> {
+        let client = crate::minecraft_token::client(proxy)?;
+        crate::minecraft_token::preview(&client, input).await
+    }
+
+    async fn verify_refresh_ownership(
+        &self,
+        input: &crate::MinecraftTokenInput,
+        replace: Option<Uuid>,
+    ) -> AuthResult<()> {
+        if !input.refresh_token.is_empty()
+            && self
+                .store
+                .lock()
+                .await
+                .list_accounts()
+                .iter()
+                .any(|account| {
+                    Some(account.id) != replace && account.refresh_token == input.refresh_token
+                })
+        {
+            return Err(AuthError::MinecraftTokenRefreshInUse);
+        }
+        Ok(())
+    }
+
+    pub async fn verify_minecraft_token_import(
+        &self,
+        input: &crate::MinecraftTokenInput,
+        proxy: Option<&oneclient_net::AccountProxy>,
+        replace: Option<Uuid>,
+    ) -> AuthResult<MinecraftAccount> {
+        self.verify_refresh_ownership(input, replace).await?;
+        crate::minecraft_token::verify(input, proxy).await
+    }
+
+    pub async fn add_minecraft_token(
+        &self,
+        input: crate::MinecraftTokenInput,
+        proxy: Option<oneclient_net::AccountProxy>,
+        replace: Option<Uuid>,
+        remember: bool,
+        cancel: CancellationToken,
+    ) -> AuthResult<MinecraftAccount> {
+        self.verify_refresh_ownership(&input, replace).await?;
+        let guard = replace.map(|id| self.refresh_guard(id));
+        let _serial = if let Some(guard) = &guard {
+            Some(guard.lock().await)
+        } else {
+            None
+        };
+        let account = tokio::select! {
+            biased;
+            () = cancel.cancelled() => return Err(AuthError::LoginCancelled),
+            result = crate::minecraft_token::verify(&input, proxy.as_ref()) => result?,
+        };
+        let mut store = self.store.lock().await;
+        if cancel.is_cancelled() {
+            return Err(AuthError::LoginCancelled);
+        }
+        let account = store
+            .store_minecraft_token(account, replace, remember)
+            .await?;
+        self.token_validated
+            .lock()
+            .unwrap()
+            .insert(account.id, std::time::Instant::now());
+        Ok(account)
+    }
+
+    pub async fn is_remembered(&self, id: Uuid) -> bool {
+        self.store.lock().await.is_remembered(id)
+    }
+
+    pub async fn set_account_proxy(
+        &self,
+        id: Uuid,
+        proxy: Option<oneclient_net::AccountProxy>,
+    ) -> AuthResult<()> {
+        let guard = self.refresh_guard(id);
+        let _serial = guard.lock().await;
+        let mut store = self.store.lock().await;
+        let mut account = store
+            .get_account(id)
+            .cloned()
+            .ok_or(AuthError::AccountNotFound(id))?;
+        if account.is_offline() {
+            return Err(AuthError::AccountProxy(
+                "Offline accounts do not use authentication.",
+            ));
+        }
+        account.proxy = proxy;
+        store.update_account(account).await?;
+        self.token_validated.lock().unwrap().remove(&id);
+        Ok(())
+    }
+
+    async fn revalidate_minecraft_token(
+        &self,
+        mut account: MinecraftAccount,
+    ) -> AuthResult<MinecraftAccount> {
+        if account.signed_out && account.refresh_token.is_empty() {
+            return Err(AuthError::MinecraftTokenRejected);
+        }
+        let client = account.auth_client()?;
+        let result = crate::minecraft_token::profile(&client, &account.access_token).await;
+        match result {
+            Ok(profile) if profile.id == account.game_id() => {
+                account.username = profile.name;
+            }
+            Err(AuthError::MinecraftTokenRejected | AuthError::MinecraftTokenNoProfile)
+                if !account.refresh_token.is_empty() =>
+            {
+                let updated =
+                    match crate::msa::refresh_imported_account(&client, &account.refresh_token)
+                        .await
+                    {
+                        Ok(updated) => updated,
+                        Err(MinecraftAuthError::RefreshTokenRevoked { .. }) => {
+                            account.access_token.clear();
+                            account.signed_out = true;
+                            self.store.lock().await.update_account(account).await?;
+                            return Err(AuthError::MinecraftTokenRejected);
+                        }
+                        Err(error) => return Err(error.into()),
+                    };
+                if updated.game_id() != account.game_id() {
+                    return Err(AuthError::MinecraftTokenProfileMismatch);
+                }
+                account.access_token = updated.access_token;
+                account.refresh_token = updated.refresh_token;
+                account.username = updated.username;
+                account.expires = updated.expires;
+                account.signed_out = false;
+            }
+            Err(error @ AuthError::MinecraftTokenRejected)
+            | Err(error @ AuthError::MinecraftTokenNoProfile) => {
+                account.access_token.clear();
+                account.signed_out = true;
+                self.store.lock().await.update_account(account).await?;
+                return Err(error);
+            }
+            Ok(_) => return Err(AuthError::MinecraftTokenProfileMismatch),
+            Err(error) => return Err(error),
+        }
+        self.store
+            .lock()
+            .await
+            .update_account(account.clone())
+            .await?;
+        Ok(account)
+    }
+
     pub async fn rename_account(&self, id: Uuid, username: String) -> AuthResult<()> {
         let guard = self.refresh_guard(id);
         let _serialized = guard.lock().await;
@@ -410,7 +604,10 @@ impl AuthService {
 
     #[tracing::instrument(skip(self), fields(%id))]
     pub async fn remove_account(&self, id: Uuid) -> AuthResult<()> {
+        let guard = self.refresh_guard(id);
+        let _serial = guard.lock().await;
         self.store.lock().await.remove_account(id).await?;
+        self.token_validated.lock().unwrap().remove(&id);
         Ok(())
     }
 
@@ -508,6 +705,26 @@ impl AuthService {
     #[tracing::instrument(level = "debug", skip(self), fields(%id))]
     async fn renew_token(&self, id: Uuid, force: bool) -> AuthResult<MinecraftAccount> {
         let existing = self.account_snapshot(id).await?;
+        if existing.is_minecraft_token() {
+            let guard = self.refresh_guard(id);
+            let _serial = guard.lock().await;
+            let account = self.account_snapshot(id).await?;
+            let recent = self
+                .token_validated
+                .lock()
+                .unwrap()
+                .get(&id)
+                .is_some_and(|time| time.elapsed() < std::time::Duration::from_secs(30));
+            if recent && !force && !account.needs_sign_in() && !account.is_expired() {
+                return Ok(account);
+            }
+            let result = self.revalidate_minecraft_token(account).await?;
+            self.token_validated
+                .lock()
+                .unwrap()
+                .insert(id, std::time::Instant::now());
+            return Ok(result);
+        }
         Self::check_saved_session(&existing)?;
         if existing.is_offline()
             || (!force
@@ -538,16 +755,22 @@ impl AuthService {
         }
 
         tracing::info!(username = %existing.username, "renewing account access token");
+        let proxied = if existing.proxy.is_some() {
+            Some(existing.auth_client()?)
+        } else {
+            None
+        };
+        let auth_client = proxied.as_ref().unwrap_or_else(|| self.net.http());
         let result = if existing.is_custom() {
             crate::custom::refresh(&existing)
                 .await
                 .map_err(AuthError::from)
         } else if existing.is_elyby() {
-            elyby::refresh(self.net.http(), &existing)
+            elyby::refresh(auth_client, &existing)
                 .await
                 .map_err(AuthError::from)
         } else {
-            let result = msa::refresh_microsoft_account(self.net.http(), &existing).await;
+            let result = msa::refresh_microsoft_account(auth_client, &existing).await;
             self.note_renewal(id, &result);
             result.map_err(AuthError::from)
         };
@@ -555,6 +778,7 @@ impl AuthService {
             Ok(mut refreshed) => {
                 refreshed.id = existing.id;
                 refreshed.profile_id = existing.profile_id;
+                refreshed.proxy = existing.proxy.clone();
                 self.store
                     .lock()
                     .await
@@ -581,7 +805,7 @@ impl AuthService {
                 if store::is_transient_auth_error(&err) {
                     tracing::warn!("keeping stored credentials after transient renewal failure");
                     let mut snapshot = existing;
-                    if snapshot.is_custom() || snapshot.is_elyby() {
+                    if snapshot.is_custom() || snapshot.is_elyby() || snapshot.proxy.is_some() {
                         snapshot.access_token.clear();
                     }
                     Ok(snapshot)
@@ -601,14 +825,23 @@ impl AuthService {
     /// already shows as needing a sign-in
     #[tracing::instrument(level = "debug", skip_all)]
     pub async fn refresh_all_accounts(&self) -> AuthResult<Vec<MinecraftAccount>> {
-        let ids: Vec<Uuid> = self.store.lock().await.users.keys().copied().collect();
+        let ids: Vec<Uuid> = self
+            .store
+            .lock()
+            .await
+            .list_accounts()
+            .iter()
+            .map(|a| a.id)
+            .collect();
         let mut refreshed = Vec::with_capacity(ids.len());
 
         for id in ids {
             match self.renew_token(id, true).await {
                 Ok(account) => refreshed.push(account),
                 Err(
-                    AuthError::SessionExpired { .. } | AuthError::OneForAllSessionExpired { .. },
+                    AuthError::SessionExpired { .. }
+                    | AuthError::OneForAllSessionExpired { .. }
+                    | AuthError::MinecraftTokenRejected,
                 ) => {}
                 Err(err) => return Err(err),
             }
@@ -669,16 +902,14 @@ impl AuthService {
         Ok(Some(self.account_for_launch(id).await?))
     }
 
-    /// Official launcher services accept only Microsoft accounts. Check the
+    /// Official launcher services require a verified Mojang session. Check the
     /// stored provider before renewing an account, since renewal can revoke a
     /// Drasl session already in use by Minecraft.
-    pub async fn default_microsoft_account_for_launch(
-        &self,
-    ) -> AuthResult<Option<MinecraftAccount>> {
+    pub async fn default_mojang_account_for_launch(&self) -> AuthResult<Option<MinecraftAccount>> {
         let Some(account) = self
             .default_account()
             .await?
-            .filter(MinecraftAccount::is_microsoft)
+            .filter(MinecraftAccount::uses_mojang_session)
         else {
             return Ok(None);
         };
@@ -718,6 +949,8 @@ mod tests {
             PendingLogin {
                 browser: Some(pending),
                 cancel: CancellationToken::new(),
+                account: None,
+                proxy: None,
             },
         );
 
@@ -879,7 +1112,7 @@ mod tests {
             // cause an error, while the official service should return no account.
             assert!(
                 service
-                    .default_microsoft_account_for_launch()
+                    .default_mojang_account_for_launch()
                     .await
                     .unwrap()
                     .is_none()

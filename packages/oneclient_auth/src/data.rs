@@ -10,6 +10,7 @@ pub enum AccountKind {
     Elyby,
     Custom,
     OneForAll,
+    MinecraftToken,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -30,6 +31,8 @@ pub struct MinecraftAccount {
     pub custom: Option<crate::custom::CustomAccountData>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub signed_out: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proxy: Option<oneclient_net::AccountProxy>,
 }
 
 impl std::fmt::Debug for MinecraftAccount {
@@ -58,6 +61,26 @@ impl MinecraftAccount {
         self.kind == AccountKind::Microsoft
     }
 
+    /// Official Mojang identity, regardless of how the session was acquired.
+    pub fn uses_mojang_session(&self) -> bool {
+        self.is_microsoft() || self.is_minecraft_token()
+    }
+
+    pub fn auth_client(&self) -> crate::AuthResult<reqwest::Client> {
+        if let Some(proxy) = &self.proxy {
+            proxy.client().map_err(crate::AuthError::AccountProxy)
+        } else {
+            oneclient_net::install_crypto_provider();
+            reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .timeout(std::time::Duration::from_secs(30))
+                .build()
+                .map_err(|_| {
+                    crate::AuthError::AccountProxy("Could not create the authentication client.")
+                })
+        }
+    }
+
     pub fn is_offline(&self) -> bool {
         self.kind == AccountKind::Offline
     }
@@ -66,6 +89,8 @@ impl MinecraftAccount {
     pub fn skin_profile_key(&self) -> String {
         if self.is_offline() {
             format!("offline:{}", self.id)
+        } else if self.is_minecraft_token() {
+            format!("minecraft-token:{}", self.id)
         } else if self.is_elyby() {
             format!("elyby:{}", self.username)
         } else if self.is_oneforall() {
@@ -85,6 +110,10 @@ impl MinecraftAccount {
         matches!(self.kind, AccountKind::Custom | AccountKind::OneForAll)
     }
 
+    pub fn is_minecraft_token(&self) -> bool {
+        self.kind == AccountKind::MinecraftToken
+    }
+
     pub fn is_oneforall(&self) -> bool {
         self.kind == AccountKind::OneForAll
     }
@@ -100,7 +129,7 @@ impl MinecraftAccount {
     }
 
     pub fn needs_sign_in(&self) -> bool {
-        (self.is_microsoft() || self.is_oneforall()) && self.signed_out
+        (self.is_microsoft() || self.is_oneforall() || self.is_minecraft_token()) && self.signed_out
     }
 
     pub fn is_expired(&self) -> bool {

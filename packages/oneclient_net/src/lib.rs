@@ -1,3 +1,5 @@
+mod account_proxy;
+pub use account_proxy::{AccountProxy, ProxyProtocol};
 mod cache;
 mod config;
 mod download;

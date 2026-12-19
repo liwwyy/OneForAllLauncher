@@ -23,6 +23,40 @@ impl QueryCapability for OneForAllSkinQuery {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) struct MinecraftTokenSkinQuery;
+impl QueryCapability for MinecraftTokenSkinQuery {
+    type Keys = Uuid;
+    type Ok = Option<(Bytes, bool)>;
+    type Err = String;
+    async fn run(&self, id: &Uuid) -> Result<Self::Ok, Self::Err> {
+        let state = crate::launcher::state().map_err(|e| e.to_string())?;
+        let id = *id;
+        crate::launcher::off_ui(async move {
+            let account = state
+                .auth
+                .account_for_launch(id)
+                .await
+                .map_err(|e| e.to_string())?;
+            if !account.is_minecraft_token() || account.access_token.is_empty() {
+                return Ok(None);
+            }
+            let input = oneclient_auth::MinecraftTokenInput {
+                access_token: account.access_token.clone(),
+                uuid: Some(account.game_id()),
+                ..Default::default()
+            };
+            let preview = state
+                .auth
+                .preview_minecraft_token(&input, account.proxy.as_ref())
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(preview.skin.map(|bytes| (Bytes::from(bytes), preview.slim)))
+        })
+        .await
+    }
+}
+
 pub fn use_player_skin(uuid: String) -> (Bytes, bool) {
     use_player_skin_when(uuid, true)
 }
@@ -39,7 +73,14 @@ pub fn use_player_skin_when(uuid: String, enabled: bool) -> (Bytes, bool) {
         oneforall.filter(|_| enabled),
         OneForAllSkinQuery,
     ));
-    let remote_profile = enabled && local.is_none() && oneforall.is_none();
+    let token = uuid
+        .strip_prefix("minecraft-token:")
+        .and_then(|id| Uuid::parse_str(id).ok());
+    let token_skin = use_query(Query::new(
+        token.filter(|_| enabled),
+        MinecraftTokenSkinQuery,
+    ));
+    let remote_profile = enabled && local.is_none() && oneforall.is_none() && token.is_none();
     let profile = super::use_player_profile_when(uuid.clone(), None::<String>, remote_profile);
 
     let (skin_url, is_slim) = if remote_profile {
@@ -67,6 +108,12 @@ pub fn use_player_skin_when(uuid: String, enabled: bool) -> (Bytes, bool) {
         return skin;
     }
 
+    if enabled
+        && token.is_some()
+        && let Some(Some(skin)) = crate::hooks::settled_or_loading(&token_skin)
+    {
+        return skin;
+    }
     let default_slim = (java_string_hash(&uuid) & 1) == 1;
 
     match crate::hooks::loaded_image(skin_url.as_deref(), &skin_query) {

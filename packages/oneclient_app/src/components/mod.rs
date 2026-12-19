@@ -1,3 +1,12 @@
+mod account_preview;
+pub use account_preview::account_preview;
+mod account_proxy;
+pub use account_proxy::{
+    AccountProxyEditor, ProxyFields, use_account_proxy_editor, use_proxy_fields,
+};
+mod minecraft_token_login;
+pub use minecraft_token_login::{MinecraftTokenLogin, use_minecraft_token_login};
+
 mod custom_login;
 pub use custom_login::{CustomLogin, use_custom_login};
 mod account_switcher;

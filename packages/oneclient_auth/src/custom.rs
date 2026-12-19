@@ -183,12 +183,23 @@ struct TokenResponse {
     available_profiles: Vec<CustomProfile>,
 }
 
-async fn post(url: Url, body: serde_json::Value) -> Result<TokenResponse, CustomAuthError> {
+async fn post(
+    url: Url,
+    body: serde_json::Value,
+    proxy: Option<&oneclient_net::AccountProxy>,
+) -> Result<TokenResponse, CustomAuthError> {
+    oneclient_net::install_crypto_provider();
     // Never follow a credential-bearing POST to an unreviewed redirect target.
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(std::time::Duration::from_secs(30))
-        .build()?;
+    let client = if let Some(proxy) = proxy {
+        proxy.client().map_err(|_| {
+            CustomAuthError::InvalidResponse("Could not configure account proxy".into())
+        })?
+    } else {
+        reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(std::time::Duration::from_secs(30))
+            .build()?
+    };
     let response = client.post(url).json(&body).send().await?;
     if !response.status().is_success() {
         return Err(CustomAuthError::Rejected(response.status().as_u16()));
@@ -209,7 +220,7 @@ pub async fn login(
 ) -> Result<CustomLoginResponse, CustomAuthError> {
     let data = post(server.endpoint(&server.login_path)?, serde_json::json!({
         "username": username, "password": password, "agent": { "name": "Minecraft", "version": 1 }
-    })).await?;
+    }), None).await?;
     response_to_login(server, data)
 }
 
@@ -261,6 +272,7 @@ pub async fn select_profile(
         expires: Utc::now() + Duration::hours(12),
         kind: AccountKind::Custom,
         signed_out: false,
+        proxy: None,
         elyby_client_id: None,
         custom: Some(CustomAccountData {
             server: response.server,
@@ -287,6 +299,7 @@ pub async fn refresh(account: &MinecraftAccount) -> Result<MinecraftAccount, Cus
             "accessToken": account.access_token, "clientToken": custom.client_token,
             "selectedProfile": { "id": account.game_id().simple().to_string(), "name": account.username }
         }),
+        account.proxy.as_ref(),
     )
     .await?;
     let profile = data
@@ -366,6 +379,7 @@ fn oneforall_portal_route(server: &CustomServer, action: &str) -> Result<Url, Cu
 }
 
 fn oneforall_http() -> Result<reqwest::Client, CustomAuthError> {
+    oneclient_net::install_crypto_provider();
     Ok(reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(10))
@@ -697,6 +711,7 @@ mod tests {
 
     #[tokio::test]
     async fn discovery_login_profile_selection_and_refresh_use_configured_server() {
+        oneclient_net::install_crypto_provider();
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());

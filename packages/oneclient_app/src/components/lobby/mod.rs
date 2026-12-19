@@ -339,7 +339,7 @@ pub fn party_message(err: PlusError) -> String {
 
 fn renewing_owner(stored: Option<MinecraftAccount>, allowed: bool) -> Option<Uuid> {
     stored
-        .filter(|account| allowed && account.is_microsoft())
+        .filter(|account| allowed && account.uses_mojang_session())
         .map(|account| account.game_id())
 }
 
@@ -349,14 +349,14 @@ async fn lobby_account() -> Result<MinecraftAccount, (Option<Uuid>, String)> {
     if !allowed {
         return Err((None, t("oneclient.wardrobe.account.signed_out").to_string()));
     }
-    let account = match state.auth.default_microsoft_account_for_launch().await {
+    let account = match state.auth.default_mojang_account_for_launch().await {
         Ok(account) => account,
         Err(err) => {
             let stored = state.auth.default_account().await.ok().flatten();
             return Err((renewing_owner(stored, allowed), err.to_string()));
         }
     }
-    .filter(MinecraftAccount::is_microsoft)
+    .filter(MinecraftAccount::uses_mojang_session)
     .filter(|_| allowed)
     .ok_or_else(|| (None, t("oneclient.wardrobe.account.signed_out").to_string()))?;
     if account.needs_sign_in() || account.access_token.is_empty() {
@@ -416,7 +416,7 @@ pub fn act<T, F, Fut>(
 
 pub fn use_my_uuid() -> Option<Uuid> {
     try_default_account(&use_current_account())
-        .filter(MinecraftAccount::is_microsoft)
+        .filter(MinecraftAccount::uses_mojang_session)
         .map(|account| account.game_id())
 }
 
@@ -533,6 +533,7 @@ mod tests {
             expires: Utc::now(),
             kind,
             signed_out: false,
+            proxy: None,
         };
         let microsoft = oneclient_auth::AccountKind::Microsoft;
         let offline = oneclient_auth::AccountKind::Offline;

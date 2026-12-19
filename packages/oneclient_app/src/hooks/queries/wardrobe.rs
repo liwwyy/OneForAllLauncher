@@ -222,7 +222,12 @@ fn mojang_read_message(err: oneclient_mc::McError) -> String {
 
 async fn fresh_account(id: Uuid) -> Result<MinecraftAccount, String> {
     let state = crate::launcher::state().map_err(|err| err.to_string())?;
-    if !state.auth.get_account(id).await.is_some_and(|account| account.is_microsoft()) {
+    if !state
+        .auth
+        .get_account(id)
+        .await
+        .is_some_and(|account| account.uses_mojang_session())
+    {
         return Err(t("oneclient.wardrobe.account.signed_out").into());
     }
     let account = state
@@ -230,7 +235,7 @@ async fn fresh_account(id: Uuid) -> Result<MinecraftAccount, String> {
         .account_for_launch(id)
         .await
         .map_err(|err| err.to_string())?;
-    if !account.is_microsoft() {
+    if !account.uses_mojang_session() {
         return Err(t("oneclient.wardrobe.account.signed_out").into());
     }
     if account.needs_sign_in() || account.access_token.is_empty() {
@@ -250,12 +255,14 @@ async fn mojang_profile(account: &MinecraftAccount) -> Result<MojangFullPlayerPr
         return Ok(profile);
     }
     let state = crate::launcher::state().map_err(|err| err.to_string())?;
-    let profile = oneclient_mc::fetch_logged_in_profile_once(
-        &state.services.requester,
-        &account.access_token,
-    )
-    .await
-    .map_err(mojang_read_message)?;
+    let requester = state
+        .services
+        .requester
+        .for_account(account.proxy.as_ref())
+        .map_err(str::to_owned)?;
+    let profile = oneclient_mc::fetch_logged_in_profile_once(&requester, &account.access_token)
+        .await
+        .map_err(mojang_read_message)?;
     cache_profile(account.id, &profile);
     Ok(profile)
 }
@@ -876,6 +883,7 @@ async fn invalidate_after(action: &WardrobeAction) {
     if look {
         QueriesStorage::<MojangLookQuery>::invalidate_all().await;
         QueriesStorage::<FetchPlayerProfileQuery>::invalidate_all().await;
+        QueriesStorage::<super::skin::MinecraftTokenSkinQuery>::invalidate_all().await;
     }
     if plus {
         QueriesStorage::<PlusCosmeticsQuery>::invalidate_all().await;
@@ -1355,7 +1363,7 @@ async fn adopt_current_look(
 
 async fn remember_profile(account: &MinecraftAccount, profile: MojangFullPlayerProfile) {
     cache_profile(account.id, &profile);
-    oneclient_mc::store_profile_view(&account.id.to_string(), profile).await;
+    oneclient_mc::store_profile_view(&account.game_id().to_string(), profile).await;
 }
 
 async fn save_worn_skin(
@@ -1395,7 +1403,11 @@ fn equips(changes: &[(BodySlot, Option<i32>)]) -> bool {
 
 async fn run_action(account: &MinecraftAccount, action: &WardrobeAction) -> Result<String, String> {
     let state = crate::launcher::state().map_err(|err| err.to_string())?;
-    let requester = &state.services.requester;
+    let requester = &state
+        .services
+        .requester
+        .for_account(account.proxy.as_ref())
+        .map_err(str::to_owned)?;
 
     match action {
         WardrobeAction::ResetLocalSkin { .. }
@@ -1751,7 +1763,11 @@ fn granted_message(granted: &[api::Granted]) -> String {
 
 async fn apply_outfit(account: &MinecraftAccount, id: i32, name: &str) -> Result<String, String> {
     let state = crate::launcher::state().map_err(|err| err.to_string())?;
-    let requester = &state.services.requester;
+    let requester = &state
+        .services
+        .requester
+        .for_account(account.proxy.as_ref())
+        .map_err(str::to_owned)?;
 
     let mut profile = fresh_profile(account).await?;
     let applied = api::apply_outfit(account, id).await.map_err(plus_message)?;

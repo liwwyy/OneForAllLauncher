@@ -1049,9 +1049,9 @@ impl Component for Wardrobe {
         let account = try_default_account(&current);
 
         let can_add_skin = query_is_loading(&current)
-            || account
-                .as_ref()
-                .is_some_and(|account| account.is_microsoft() || account.is_offline() || account.is_oneforall());
+            || account.as_ref().is_some_and(|account| {
+                account.uses_mojang_session() || account.is_offline() || account.is_oneforall()
+            });
         let skin_dropped = dropped_skin().read().is_some();
         use_side_effect_with_deps(
             &(can_add_skin, skin_dropped),
@@ -1064,7 +1064,9 @@ impl Component for Wardrobe {
 
         let body = match account {
             Some(account)
-                if account.is_microsoft() || account.is_offline() || account.is_oneforall() =>
+                if account.uses_mojang_session()
+                    || account.is_offline()
+                    || account.is_oneforall() =>
             {
                 WardrobeBody {
                     account: account.id,

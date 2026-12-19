@@ -149,7 +149,7 @@ impl PlusClient {
             .await
             .ok()
             .flatten()
-            .filter(|account| account.is_microsoft() && !account.needs_sign_in())
+            .filter(|account| account.uses_mojang_session() && !account.needs_sign_in())
             .map(|account| account.id);
 
         let current = self
@@ -208,6 +208,13 @@ pub fn watch_players(mut players: Vec<Uuid>) {
         *watched = players;
         true
     });
+}
+
+pub async fn account_credentials_changed(id: Uuid) {
+    api::forget_token(id).await;
+    if let Some(client) = client() {
+        client.request_restart();
+    }
 }
 
 pub async fn restart_session() {

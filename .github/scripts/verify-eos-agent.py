@@ -34,6 +34,7 @@ def main():
         or manifest.get("plusOrigin") != "https://oneforall.tailbdaf19.ts.net"
         or not re.fullmatch(r"[0-9a-fA-F]{32}", manifest.get("eosDeploymentId", ""))
         or manifest["realmsGuard"] is not True
+        or (version == "0.4.0" and manifest.get("dynamicRealmsGuard") is not True)
         or manifest["version"] != version
         or manifest["file"] != jar_path.name
         or manifest["compatibility"] != targets
