@@ -1,3 +1,10 @@
+## OneForAllLauncher 2.16.0+oneforall.1 — account and Helper Agent update
+
+- Add Minecraft Token accounts from a token or file, with an account preview, optional saved credentials, and an experimental per-account authentication proxy.
+- Fix the avatar crop for higher-resolution Minecraft skins.
+- Reuse fresh OneForAll sessions and allow signed-out local play under the saved profile.
+- Bundle Helper Agent v0.4.0 with compatibility checks for newer Minecraft releases, including 26.4.1.
+
 ## OneForAllLauncher 2.16.0 — upstream OneClient 2.16.0
 
 - Updated to OneClient 2.16.0, including bundle update fixes, dropping skin PNGs into Wardrobe, and instance duplication.

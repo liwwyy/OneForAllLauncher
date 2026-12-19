@@ -1,13 +1,15 @@
 use bytes::Bytes;
 use freya::elements::image::{ImageHandle, image};
-use freya::engine::prelude::{Paint, SkData, SkImage, raster_n32_premul};
+use freya::engine::prelude::{Paint, SamplingOptions, SkData, SkImage, SkRect, raster_n32_premul};
 use freya::prelude::*;
+use skia_safe::canvas::SrcRectConstraint;
 
 use crate::hooks::use_player_skin_when;
 use crate::theme::rounded;
 
 const AVATAR_SIZE: f32 = 32.;
 const FACE: f32 = 8.;
+const SKIN_WIDTH: f32 = 64.;
 const HEAD_FACE: (f32, f32) = (8., 8.);
 const HEAD_OVERLAY: (f32, f32) = (40., 8.);
 
@@ -129,6 +131,12 @@ fn face_size(texel: u32, scale_factor: f32) -> f32 {
     texel as f32 * FACE / scale_or_one(scale_factor)
 }
 
+fn head_region((x, y): (f32, f32), texture_width: i32) -> SkRect {
+    // Classic 64×32 skins and modern 64×64 skins use the same head coordinates.
+    let scale = texture_width as f32 / SKIN_WIDTH;
+    SkRect::new(x * scale, y * scale, (x + FACE) * scale, (y + FACE) * scale)
+}
+
 fn compose_head(skin_bytes: &Bytes, texel: u32) -> Option<ImageHandle> {
     let data = unsafe { SkData::new_bytes(skin_bytes) };
     let skin = SkImage::from_encoded(data)?;
@@ -139,10 +147,17 @@ fn compose_head(skin_bytes: &Bytes, texel: u32) -> Option<ImageHandle> {
     {
         let canvas = surface.canvas();
         let paint = Paint::default();
-        canvas.scale((texel as f32, texel as f32));
-
-        canvas.draw_image(&skin, (-HEAD_FACE.0, -HEAD_FACE.1), Some(&paint));
-        canvas.draw_image(&skin, (-HEAD_OVERLAY.0, -HEAD_OVERLAY.1), Some(&paint));
+        let target = SkRect::new(0., 0., side as f32, side as f32);
+        for origin in [HEAD_FACE, HEAD_OVERLAY] {
+            let source = head_region(origin, skin.width());
+            canvas.draw_image_rect_with_sampling_options(
+                &skin,
+                Some((&source, SrcRectConstraint::Strict)),
+                target,
+                SamplingOptions::default(),
+                &paint,
+            );
+        }
     }
 
     let head = surface.image_snapshot();
@@ -151,7 +166,18 @@ fn compose_head(skin_bytes: &Bytes, texel: u32) -> Option<ImageHandle> {
 
 #[cfg(test)]
 mod tests {
-    use super::{face_size, texel_px};
+    use super::{HEAD_FACE, HEAD_OVERLAY, face_size, head_region, texel_px};
+    use freya::engine::prelude::SkRect;
+
+    #[test]
+    fn head_crop_uses_the_texture_scale_for_both_layers() {
+        assert_eq!(head_region(HEAD_FACE, 64), SkRect::new(8., 8., 16., 16.));
+        assert_eq!(head_region(HEAD_FACE, 128), SkRect::new(16., 16., 32., 32.));
+        assert_eq!(
+            head_region(HEAD_OVERLAY, 128),
+            SkRect::new(80., 16., 96., 32.)
+        );
+    }
 
     #[test]
     fn faces_snap_down_to_whole_texels() {
