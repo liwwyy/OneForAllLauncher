@@ -91,31 +91,51 @@ impl Component for Avatar {
         let inset = (self.size - face) / 2.;
         let (dx, dy) = *nudge.read();
 
-        rect()
-            .maybe(self.preview_skin.is_some(), |el| el.center())
+        let slot = rect()
             .width(Size::px(self.size))
             .height(Size::px(self.size))
-            .corner_radius(radius)
-            .on_sized(move |e: Event<SizedEventData>| {
-                let snap = |at: f32| {
-                    let physical = (at + inset) * scale_or_one(scale_factor);
-                    (physical.round() - physical) / scale_or_one(scale_factor)
+            .corner_radius(radius);
+        if self.preview_skin.is_some() {
+            // Paint in the slot's own coordinates inside the scrolling popup.
+            return slot.background(RenderCallback::new(move |ctx: &mut FillRenderContext| {
+                let RenderTarget::Background { canvas, .. } = &ctx.target else {
+                    return;
                 };
-                nudge.set_if_modified((snap(e.area.min_x()), snap(e.area.min_y())));
-            })
-            .maybe_child(head.map(|holder| {
-                let head = image(holder)
-                    .width(Size::px(face))
-                    .height(Size::px(face))
-                    .aspect_ratio(AspectRatio::None)
-                    .sampling_mode(SamplingMode::Nearest)
-                    .corner_radius(radius);
-                if self.preview_skin.is_some() {
-                    head
-                } else {
-                    head.position(Position::new_absolute().left(inset + dx).top(inset + dy))
+                let Some(head) = &head else {
+                    return;
+                };
+                let side = face.min(ctx.size.width).min(ctx.size.height);
+                if side <= 0. {
+                    return;
                 }
-            }))
+                let x = (ctx.size.width - side) / 2.;
+                let y = (ctx.size.height - side) / 2.;
+                canvas.draw_image_rect_with_sampling_options(
+                    &head.image,
+                    None,
+                    SkRect::new(x, y, x + side, y + side),
+                    SamplingOptions::default(),
+                    &Paint::default(),
+                );
+            }));
+        }
+
+        slot.on_sized(move |e: Event<SizedEventData>| {
+            let snap = |at: f32| {
+                let physical = (at + inset) * scale_or_one(scale_factor);
+                (physical.round() - physical) / scale_or_one(scale_factor)
+            };
+            nudge.set_if_modified((snap(e.area.min_x()), snap(e.area.min_y())));
+        })
+        .maybe_child(head.map(|holder| {
+            image(holder)
+                .position(Position::new_absolute().left(inset + dx).top(inset + dy))
+                .width(Size::px(face))
+                .height(Size::px(face))
+                .aspect_ratio(AspectRatio::None)
+                .sampling_mode(SamplingMode::Nearest)
+                .corner_radius(radius)
+        }))
     }
 }
 

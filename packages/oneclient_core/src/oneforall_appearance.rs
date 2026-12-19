@@ -321,19 +321,23 @@ pub async fn apply_outfit(
     {
         return Err("This outfit's cape is no longer approved by your OneForAll server.".into());
     }
-    let skin = match skin {
-        Some((png, slim)) => Change::UploadSkin { png, slim },
-        None => Change::ResetSkin,
-    };
-    drasl
-        .apply(skin)
-        .await
-        .map_err(|error| format!("Could not apply the outfit skin. {error}"))?;
+    let skin_changed = skin.is_some();
+    if let Some((png, slim)) = skin {
+        drasl
+            .apply(Change::UploadSkin { png, slim })
+            .await
+            .map_err(|error| format!("Could not apply the outfit skin. {error}"))?;
+    }
+
     drasl
         .apply(Change::SelectCape(cape))
         .await
         .map_err(|error| {
-            format!("The outfit skin changed, but the cape could not be applied. {error}")
+            if skin_changed {
+                format!("The outfit skin changed, but the cape could not be applied. {error}")
+            } else {
+                error
+            }
         })
 }
 
